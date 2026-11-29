@@ -5,7 +5,7 @@
    ・Undo/Redo は、変わった範囲を画像(PNG)で送って反映する
    ・通信は Firebase Realtime Database(匿名ログイン)。firebase-config.js に設定を書く
    ============================================================ */
-const MAX_PLAYERS = 8;
+const MAX_PLAYERS = 8, MAX_OWN_LAYERS = 6;
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const COLORS = [0xff6b6b, 0xffa94d, 0xffd43b, 0x69db7c, 0x38d9a9, 0x4dabf7, 0x9775fa, 0xf783ac];
 const hx = v => '#' + (v >>> 0).toString(16).padStart(6, '0');
@@ -133,7 +133,7 @@ export async function enter(api, { code, name, create, size }) {
     await room.setPlayer(uid, me);
     S = {
       api, be, room, code, uid, meta, name: me.n, players: { ...players, [uid]: me }, online: {}, cursors: {},
-      layersBy: new Map(), mineIds: new Set(), runs: new Map(), liveCv: new Map(), done: new Set(), liveSeen: new Set(),
+      layersBy: new Map(), order: new Map(), lastSig: '', mineIds: new Set(), runs: new Map(), liveCv: new Map(), done: new Set(), liveSeen: new Set(),
       applyQ: Promise.resolve(), sendQ: Promise.resolve(), seq: 0, cur: null, curT: 0, curOn: false,
       tmp: null, bg: null, mine: null, warned: 0
     };
@@ -142,12 +142,13 @@ export async function enter(api, { code, name, create, size }) {
   api.startRoomDoc(meta.w, meta.h, 'ルーム ' + code);
   S.bg = api.getLayers()[0];
   S.tmp = document.createElement('canvas'); S.tmp.width = meta.w; S.tmp.height = meta.h;
-  S.mine = layerFor(uid); api.setAL(S.mine); api.setTool('brush');
+  S.mine = layerFor(uid, '0'); S.mine.name = S.name; api.setAL(S.mine); api.setTool('brush');
+  S.lastSig = sigMine();
 
   room.onPlayers(map => {
     if (!S) return;
     S.players = map;
-    for (const u of Object.keys(map)) { layerFor(u); attachLive(u); }
+    for (const u of Object.keys(map)) { if (!S.order.has(u)) layerFor(u, '0'); attachLive(u); }
     relayout(); updateUI();
   });
   room.onOnline(map => {
@@ -160,33 +161,72 @@ export async function enter(api, { code, name, create, size }) {
   room.onOps((key, op) => { if (!S) return; const s = S; s.applyQ = s.applyQ.then(() => applyOp(op)).catch(e => console.warn('[multi] apply', e)); });
   room.setPresence(uid);
 
-  api.setHooks({ strokeBegin, strokeEnd, strokeCancel, regionChanged, cursor, drawCursors, openPanel, leave });
+  api.setHooks({ strokeBegin, strokeEnd, strokeCancel, regionChanged, cursor, drawCursors, openPanel, leave, layersChanged, canAdd, ownCount });
   updateUI();
   api.msg(`ルーム ${code} に入りました`);
   return code;
 }
 
-/* ---------------- レイヤー(1人1枚) ---------------- */
-function layerFor(uid) {
-  let L = S.layersBy.get(uid);
+/* ---------------- レイヤー(1人が複数枚。並びは「人ごとのまとまり」) ---------------- */
+function layerFor(uid, lid) {
+  lid = lid || '0';
+  const key = uid + '/' + lid;
+  let L = S.layersBy.get(key);
   if (!L) {
-    L = S.api.makeLayer('…'); L.mp = { uid, mine: uid === S.uid, color: 0x888888 };
-    S.layersBy.set(uid, L);
+    L = S.api.makeLayer('…'); L.mp = { uid, lid, mine: uid === S.uid, color: 0x888888, n: '' };
+    S.layersBy.set(key, L);
+    if (!S.order.has(uid)) S.order.set(uid, []);
+    S.order.get(uid).push(L);
   }
   return L;
 }
+const mineNow = () => S.api.getLayers().filter(l => l.mp && l.mp.mine || (!l.mp && l !== S.bg));
+function tagMine() {                                       // 自分で追加したレイヤーに共有用IDを付ける
+  const p = S.players[S.uid];
+  for (const l of S.api.getLayers()) {
+    if (l === S.bg || l.mp) continue;
+    let k = 1; while (S.layersBy.has(S.uid + '/' + k)) k++;
+    l.mp = { uid: S.uid, lid: String(k), mine: true, color: p ? p.k : 0x888888, n: '' };
+    S.layersBy.set(S.uid + '/' + k, l);
+  }
+}
+const ownCount = () => S ? mineNow().length : 0;
+function canAdd() { if (!S) return true; if (ownCount() >= MAX_OWN_LAYERS) { S.api.msg(`レイヤーは1人${MAX_OWN_LAYERS}枚までです`); return false; } return true; }
+const sigMine = () => JSON.stringify((S.order.get(S.uid) || []).map(l => [l.mp.lid, l.name, +l.op.toFixed(3), l.blend]));
+function layersChanged() {                                 // 自分のレイヤー構成が変わったら、一覧を送る
+  if (!S || S.applying) return;
+  tagMine();
+  S.order.set(S.uid, S.api.getLayers().filter(l => l.mp && l.mp.mine));
+  const al = S.api.getAL();
+  if (!al || !al.mp || !al.mp.mine) { const m = S.order.get(S.uid); if (m.length) S.api.setAL(m[m.length - 1]); }
+  const sig = sigMine(); if (sig === S.lastSig) return;
+  S.lastSig = sig;
+  const id = S.uid.slice(0, 4) + Date.now().toString(36) + (S.seq++).toString(36);
+  S.mineIds.add(id);
+  const ls = S.order.get(S.uid).map(l => ({ l: l.mp.lid, n: l.name === S.name ? '' : l.name, o: +l.op.toFixed(3), b: l.blend }));
+  const op = { t: 'L', u: S.uid, i: id, ls };
+  send(() => S.room.pushOp(op));
+}
 function relayout() {
   if (!S) return;
-  const arr = [...S.layersBy.values()].sort((a, b) => {
-    const pa = S.players[a.mp.uid], pb = S.players[b.mp.uid];
-    return ((pa ? pa.j : 1e15) - (pb ? pb.j : 1e15)) || (a.mp.uid < b.mp.uid ? -1 : 1);
+  const uids = [...new Set([...Object.keys(S.players), ...S.order.keys()])].sort((a, b) => {
+    const pa = S.players[a], pb = S.players[b];
+    return ((pa ? pa.j : 1e15) - (pb ? pb.j : 1e15)) || (a < b ? -1 : 1);
   });
-  for (const L of arr) {
-    const p = S.players[L.mp.uid];
-    L.mp.color = p ? p.k : 0x888888;
-    L.name = (p ? p.n : '…') + (L.mp.mine ? '(あなた)' : '');
+  const arr = [];
+  for (const u of uids) {
+    const p = S.players[u];
+    for (const L of S.order.get(u) || []) {
+      L.mp.color = p ? p.k : 0x888888;
+      if (!L.mp.mine) L.name = L.mp.n ? ((p ? p.n : '…') + '・' + L.mp.n) : (p ? p.n : '…');
+      arr.push(L);
+    }
   }
-  S.api.setLayers([S.bg, ...arr]);
+  S.applying = true;
+  try { S.api.setLayers([S.bg, ...arr]); } finally { S.applying = false; }
+  const al = S.api.getAL(), m = S.order.get(S.uid) || [];
+  if ((!al || !al.mp || !al.mp.mine) && m.length) S.api.setAL(m[m.length - 1]);
+  S.lastSig = sigMine();
 }
 function attachLive(uid) {
   if (uid === S.uid || S.liveSeen.has(uid)) return;
@@ -203,9 +243,9 @@ function handleChunk(uid, v) {
     if (r) dropRun(uid);
     let cv = S.liveCv.get(uid);
     if (!cv) { cv = document.createElement('canvas'); cv.width = S.meta.w; cv.height = S.meta.h; S.liveCv.set(uid, cv); }
-    r = { id: v.i, run: new Run(cv, v.m), cv };
+    r = { id: v.i, run: new Run(cv, v.m), cv, lid: v.y || '0' };
     S.runs.set(uid, r);
-    const L = layerFor(uid); L.live = { cv, op: v.m.o, erase: !!v.m.e };
+    const L = layerFor(uid, r.lid); L.live = { cv, op: v.m.o, erase: !!v.m.e };
   }
   for (const q of dec(v.p)) { if (!r.run.last) r.run.begin(q[0], q[1], q[2]); else r.run.seg(q[0], q[1], q[2]); }
   S.api.requestCompose();
@@ -213,14 +253,27 @@ function handleChunk(uid, v) {
 function dropRun(uid, id) {
   const r = S.runs.get(uid); if (!r || (id && r.id !== id)) return;
   r.run.clear(S.meta.w, S.meta.h); S.runs.delete(uid);
-  const L = S.layersBy.get(uid); if (L) L.live = null;
+  const L = S.layersBy.get(uid + '/' + r.lid); if (L) L.live = null;
   S.api.requestCompose();
 }
 
 /* ---------------- 受信: 確定した操作 ---------------- */
 async function applyOp(op) {
   if (!S || !op || S.mineIds.has(op.i)) return;         // 自分が送ったものは反映済み
-  const L = layerFor(op.u), W = S.meta.w, H = S.meta.h;
+  const W = S.meta.w, H = S.meta.h;
+  if (op.t === 'L') {
+    if (!Array.isArray(op.ls) || op.ls.length > 12) return;
+    const ord = [];
+    for (const e of op.ls) {
+      const L = layerFor(op.u, String(e.l)); L.mp.n = String(e.n || '').slice(0, 30);
+      if (L.mp.mine) L.name = L.mp.n || S.name;
+      L.op = Math.min(1, Math.max(0, +e.o || 0)); L.blend = typeof e.b === 'string' && e.b.length < 40 ? e.b : 'source-over';
+      ord.push(L);
+    }
+    S.order.set(op.u, ord);
+    relayout(); S.api.requestCompose(); return;
+  }
+  const L = layerFor(op.u, op.l);
   if (op.t === 's') {
     S.done.add(op.i); dropRun(op.u, op.i);
     const run = new Run(S.tmp, op), pts = dec(op.p);
@@ -243,19 +296,20 @@ function flushLive() {
   const c = S && S.cur; if (!c) return;
   const pts = c.s.pts; if (pts.length <= c.sent) return;
   const v = { i: c.id, p: enc(pts.slice(c.sent)) }; c.sent = pts.length;
-  if (!c.metaSent) { v.m = paramsOf(c.s); c.metaSent = true; }
+  if (!c.metaSent) { v.m = paramsOf(c.s); v.y = c.lid; c.metaSent = true; }
   const uid = S.uid; send(() => S.room.pushLive(uid, v));
 }
 function strokeBegin(s) {
   if (!S) return;
   const id = S.uid.slice(0, 4) + Date.now().toString(36) + (S.seq++).toString(36);
   S.mineIds.add(id);
-  S.cur = { s, id, sent: 0, metaSent: false, timer: setInterval(flushLive, 110) };
+  tagMine(); const al = S.api.getAL(); const lid = al && al.mp ? al.mp.lid : '0';
+  S.cur = { s, id, lid, sent: 0, metaSent: false, timer: setInterval(flushLive, 110) };
 }
 function strokeEnd(s) {
   if (!S || !S.cur || S.cur.s !== s) return;
   const c = S.cur; clearInterval(c.timer); S.cur = null;
-  const op = { t: 's', u: S.uid, i: c.id, ...paramsOf(s), p: enc(s.pts) }, uid = S.uid;
+  const op = { t: 's', u: S.uid, i: c.id, l: c.lid, ...paramsOf(s), p: enc(s.pts) }, uid = S.uid;
   send(async () => { await S.room.pushOp(op); await S.room.clearLive(uid); });
 }
 function strokeCancel() {
@@ -271,7 +325,8 @@ function regionChanged(layer, x, y, w, h) {                // Undo/Redo で変�
   if (d.length > 3000000) { S.api.msg('変更範囲が大きすぎて、相手に反映できませんでした'); return; }
   const id = S.uid.slice(0, 4) + Date.now().toString(36) + (S.seq++).toString(36);
   S.mineIds.add(id);
-  const op = { t: 'p', u: S.uid, i: id, x, y, w, h, d };
+  tagMine();
+  const op = { t: 'p', u: S.uid, i: id, l: layer.mp ? layer.mp.lid : '0', x, y, w, h, d };
   send(() => S.room.pushOp(op));
 }
 function cursor(x, y) {
@@ -298,7 +353,7 @@ function drawCursors(ctx, toScr) {
 function onlineCount() { return Math.max(1, Object.keys(S.online).length); }
 function updateUI() {
   if (!S) return;
-  const b = $('roomBtn'); if (b) { b.hidden = false; b.textContent = `👥 ${onlineCount()}/${MAX_PLAYERS}`; }
+  const b = $('roomBtn'); if (b) { b.hidden = false; b.innerHTML = `<span class="ms">group</span>${onlineCount()}/${MAX_PLAYERS}`; }
   const d = $('roomPanel'); if (d && d.open) fillPanel();
 }
 const inviteLink = () => location.origin + location.pathname + '?room=' + S.code;
@@ -307,12 +362,12 @@ function fillPanel() {
   const list = Object.entries(S.players).sort((a, b) => a[1].j - b[1].j).map(([u, p]) =>
     `<li style="display:flex;align-items:center;gap:8px;padding:4px 0"><span style="width:12px;height:12px;border-radius:50%;background:${hx(p.k)};flex:none"></span>` +
     `<span style="flex:1;overflow:hidden;text-overflow:ellipsis">${esc(p.n)}${u === S.uid ? '(あなた)' : ''}</span>` +
-    `<span style="color:${S.online[u] ? '#6bd490' : '#888'}">${S.online[u] ? '● オンライン' : '退出中'}</span></li>`).join('');
+    `<span style="color:${S.online[u] ? '#6bd490' : '#888'}"><span class="dot"></span>${S.online[u] ? 'オンライン' : '退出中'}</span></li>`).join('');
   d.innerHTML = `<h3>ルーム ${S.code}</h3>
     <div class="row"><input type="text" id="rpLink" readonly style="flex:1;width:auto" value="${esc(inviteLink())}"><button class="btn" id="rpCopy">コピー</button></div>
     <div class="note">このリンクを送ると、みんなが入れます(最大${MAX_PLAYERS}人)。</div>
     <ul style="list-style:none;margin:10px 0;padding:0">${list}</ul>
-    <div class="note">それぞれ自分のレイヤーに描きます。他の人の絵は触れません。元に戻す・やり直しは、自分の線だけに効きます。</div>
+    <div class="note">それぞれ自分のレイヤー(1人${MAX_OWN_LAYERS}枚まで)に描きます。他の人の絵は触れません。元に戻す・やり直しは、自分の操作だけに効きます。</div>
     <div class="row" style="justify-content:space-between;margin-top:12px">
       <span>${owner ? '<button class="btn" id="rpDel" style="color:#ff9a8f">ルームを削除</button>' : ''}</span>
       <span><button class="btn" id="rpLeave">退出する</button> <button class="btn" id="rpClose" style="border-color:var(--accent)">閉じる</button></span></div>`;
