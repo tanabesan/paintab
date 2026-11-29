@@ -26,7 +26,7 @@
 <meta name="twitter:description" content="レイヤー・選択範囲・変形に対応。スマホ・タブレットでも使えます。">
 <meta name="twitter:image" content="https://tanabesan.github.io/paintab/icon/ogp.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=add,arrow_downward,arrow_upward,chevron_right,circle,drag_indicator,expand_more,group,home,image,redo,remove,subdirectory_arrow_right,undo,visibility,visibility_off&display=block">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=add,arrow_downward,arrow_upward,chat,chevron_right,circle,close,drag_indicator,expand_more,group,home,image,redo,remove,send,subdirectory_arrow_right,undo,visibility,visibility_off&display=block">
 <style>
 :root{
   --ws:#2b2b2b; --bar:#2f2f2f; --panel:#3b3b3b; --panel2:#464646;
@@ -287,6 +287,10 @@ html,body{touch-action:manipulation}
 #roomBtn .ms{margin-right:4px}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:5px;vertical-align:1px}
 body.room .dd button[data-noroom]{opacity:.3}
+#szAnchor{display:grid;grid-template-columns:repeat(3,28px);gap:3px}
+#szAnchor button{width:28px;height:28px;padding:0;background:var(--panel2);border:1px solid var(--edge);border-radius:4px}
+#szAnchor button.on{background:var(--accent);border-color:var(--accent)}
+#sizeDlg{width:min(440px,94vw)}
 </style>
 </head>
 <body>
@@ -400,6 +404,16 @@ body.room .dd button[data-noroom]{opacity:.3}
 
 <input type="file" id="fileIn" hidden>
 
+<dialog id="sizeDlg">
+  <h3>キャンバスサイズの変更</h3>
+  <div class="note" id="szNow"></div>
+  <div class="row"><label>幅</label><input type="number" id="szW" min="16" max="4096"><label>高さ</label><input type="number" id="szH" min="16" max="4096"><label>px</label></div>
+  <div class="row"><label class="chk"><input type="checkbox" id="szKeep"> 縦横比を保つ</label></div>
+  <div class="row"><label>方法</label><select id="szMode" style="flex:1"><option value="crop">キャンバスだけ変える(絵はそのまま・はみ出しは切れる)</option><option value="scale">絵ごと拡大・縮小する</option></select></div>
+  <div class="row" id="szAnchorRow"><label>基準位置</label><div id="szAnchor"></div></div>
+  <div class="note" id="szNote">基準位置のほうに絵を寄せて、広げた部分は透明になります(一番下のレイヤーが白一色なら、広げた部分も白で埋めます)。</div>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" id="szCancel">キャンセル</button><button class="btn" id="szOk" style="border-color:var(--accent)">変更する</button></div>
+</dialog>
 <dialog id="newDlg">
   <h3>新規キャンバス</h3>
   <div class="row" id="newPresets">
@@ -432,6 +446,8 @@ body.room .dd button[data-noroom]{opacity:.3}
   <div class="row"><label>名前</label><input type="text" id="rmName" maxlength="12"></div>
   <div class="rmSec"><b>ルームを作る</b>
     <div class="row"><label>キャンバス</label><select id="rmSize"><option value="1280x720">1280×720(横長)</option><option value="1024x1024">1024×1024(正方形)</option><option value="1600x1200">1600×1200(大きめ)</option></select></div>
+    <div class="row"><label>最大人数</label><select id="rmMax"><option value="8">8人</option><option value="16">16人</option><option value="24">24人</option></select></div>
+    <div class="note">人数が多いと、通信量とメモリが増えます。スマホで入る人がいるなら、8〜16人がおすすめです。</div>
     <button class="btn" id="rmCreate" style="border-color:var(--accent)">ルームを作る</button></div>
   <div class="rmSec"><b>ルームに入る</b>
     <div class="row"><input type="text" id="rmCode" maxlength="6" placeholder="コード(6文字)" style="text-transform:uppercase;width:140px"><button class="btn" id="rmJoin">入る</button></div></div>
@@ -1351,9 +1367,12 @@ function loadSettings(){
     if(Array.isArray(s.presets))s.presets.forEach(q=>{const p=PRESETS.find(x=>x.n===q.n);if(p)Object.assign(p,q);});
   }catch(e){}
 }
-function resetDoc(w,h){
+function setDocSize(w,h){
   DW=w;DH=h;view.width=w;view.height=h;strokeCv.width=w;strokeCv.height=h;scratch.width=w;scratch.height=h;grp.width=w;grp.height=h;tmpc.width=w;tmpc.height=h;
   board.style.width=w+'px';board.style.height=h+'px';
+}
+function resetDoc(w,h){
+  setDocSize(w,h);
   layers=[];AL=null;sel=null;selPrev=null;tf=null;st=null;hist.u=[];hist.r=[];syncHist();
 }
 function newDoc(w,h,bg=true,silent=false,name){
@@ -1541,6 +1560,53 @@ $('homeImport').onclick=()=>$('fileIn').click();
 $('logo').onclick=()=>{if(!inHome)goHome();};
 $('tab').onclick=renameWork;
 
+/* ============ キャンバスサイズの変更 ============ */
+const sizeDlg=$('sizeDlg');let szAx=.5,szAy=.5;
+(()=>{const g=$('szAnchor');for(let y=0;y<3;y++)for(let x=0;x<3;x++){const b=document.createElement('button');b.type='button';b.dataset.ax=x/2;b.dataset.ay=y/2;
+  b.onclick=()=>{szAx=x/2;szAy=y/2;g.querySelectorAll('button').forEach(n=>n.classList.toggle('on',n===b));};
+  if(x===1&&y===1)b.classList.add('on');g.appendChild(b);}})();
+function openSizeDlg(){
+  if(roomBlock('キャンバスサイズの変更'))return;
+  flushTransform();
+  $('szW').value=DW;$('szH').value=DH;$('szNow').textContent=`いまのサイズ: ${DW}×${DH} px`;$('szMode').onchange();sizeDlg.showModal();
+}
+$('szMode').onchange=()=>{const sc=$('szMode').value==='scale';$('szAnchorRow').style.display=sc?'none':'';
+  $('szNote').textContent=sc?'絵ごと新しいサイズに拡大・縮小します(縮小すると細部は戻せません。元に戻すで戻せます)。':'基準位置のほうに絵を寄せて、広げた部分は透明になります(一番下のレイヤーが白一色なら、広げた部分も白で埋めます)。';};
+$('szW').oninput=()=>{if($('szKeep').checked)$('szH').value=Math.round($('szW').value*DH/DW);};
+$('szH').oninput=()=>{if($('szKeep').checked)$('szW').value=Math.round($('szH').value*DW/DH);};
+$('szCancel').onclick=()=>sizeDlg.close();
+function applyDocSize(w,h,pairs){          // pairs: [layer, canvas]
+  setDocSize(w,h);sel=null;selPrev=null;
+  for(const [l,c] of pairs){l.cv=c;l.ctx=c.getContext('2d');}
+  $('tab').textContent=`${curName}  (${DW}×${DH} px)`;
+  renderLayers();syncLayerUI();composeNow();fitView();ovlDirty();
+}
+function resizeCanvas(nw,nh,mode,ax,ay){
+  flushTransform();
+  const ow=DW,oh=DH,olds=layers.map(l=>[l,l.cv]),news=[];
+  layers.forEach((l,i)=>{
+    const c=document.createElement('canvas');c.width=nw;c.height=nh;const x=c.getContext('2d');
+    if(mode==='scale'){x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(l.cv,0,0,nw,nh);}
+    else{
+      const dx=Math.round((nw-ow)*ax),dy=Math.round((nh-oh)*ay);
+      if(i===0){const p=l.ctx.getImageData(0,0,1,1).data,q=l.ctx.getImageData(ow-1,oh-1,1,1).data;   // 白一色の背景なら広げた部分も白
+        if(p[3]===255&&q[3]===255&&p[0]===255&&p[1]===255&&p[2]===255){x.fillStyle='#fff';x.fillRect(0,0,nw,nh);}}
+      x.drawImage(l.cv,dx,dy);
+    }
+    news.push([l,c]);
+  });
+  applyDocSize(nw,nh,news);
+  pushH({undo:()=>applyDocSize(ow,oh,olds),redo:()=>applyDocSize(nw,nh,news)});
+  markDirty();msg(`キャンバスを ${nw}×${nh} px にしました`);
+}
+$('szOk').onclick=()=>{
+  const w=clamp(Math.round(+$('szW').value),16,4096),h=clamp(Math.round(+$('szH').value),16,4096);
+  if(!(w>0&&h>0))return;
+  if(w===DW&&h===DH){sizeDlg.close();return;}
+  if(w*h*layers.length>4096*4096*6&&!confirm('レイヤーが多くて大きいため、重くなる可能性があります。続けますか?'))return;
+  sizeDlg.close();resizeCanvas(w,h,$('szMode').value,szAx,szAy);
+};
+
 /* ============ マルチ(みんなで描く) ============ */
 const roomApi={
   hasSel:()=>!!sel,
@@ -1593,7 +1659,7 @@ async function goRoom(opts){
 }
 $('homeRoom').onclick=()=>openRoomDlg();
 $('rmClose').onclick=()=>roomDlg.close();
-$('rmCreate').onclick=()=>{const [w,h]=$('rmSize').value.split('x').map(Number);goRoom({create:true,size:[w,h]});};
+$('rmCreate').onclick=()=>{const [w,h]=$('rmSize').value.split('x').map(Number);goRoom({create:true,size:[w,h],max:+$('rmMax').value});};
 $('rmJoin').onclick=()=>goRoom({create:false,code:$('rmCode').value});
 $('rmCode').addEventListener('keydown',e=>{if(e.key==='Enter')$('rmJoin').click();});
 $('roomBtn').onclick=()=>{if(MP)MP.openPanel();};
@@ -1611,13 +1677,13 @@ Ctrl+C / X / V コピー・切り取り・貼り付け(新規レイヤー)
 Enter 変形を確定 / Esc 変形を取り消し
 Ctrl+S プロジェクト保存 / Ctrl+E PNG書き出し
 タッチ: 2本指でピンチ拡大縮小・移動`;
-const NOROOM=new Set(['名前を変更…','新規キャンバス…','読み込み(プロジェクト・画像)…','プロジェクトを保存(.paintab)']);
+const NOROOM=new Set(['キャンバスサイズを変更…','名前を変更…','新規キャンバス…','読み込み(プロジェクト・画像)…','プロジェクトを保存(.paintab)']);
 const MENUS=[
  ['ファイル',[['作品一覧へ戻る',()=>goHome()],['名前を変更…',renameWork],['---'],['新規キャンバス…',openNew],['読み込み(プロジェクト・画像)…',()=>{if(roomBlock('読み込み'))return;$('fileIn').click();}],['---'],
    ['プロジェクトを保存(.paintab)',saveProject,'Ctrl+S'],['PNGで書き出す',exportPNG,'Ctrl+E']]],
  ['編集',[['元に戻す',undo,'Ctrl+Z'],['やり直し',redo,'Ctrl+Y'],['---'],['切り取り',cutSel,'Ctrl+X'],['コピー',copySel,'Ctrl+C'],['貼り付け(新規レイヤー)',pasteInternal,'Ctrl+V'],
    ['---'],['全選択',selectAll,'Ctrl+A'],['選択解除',deselect,'Ctrl+D'],['選択範囲を消す',clearSel,'Delete'],['選択範囲を描画色で塗る',fillSel,'Alt+Backspace'],
-   ['---'],['移動・変形',()=>setTool('move'),'Ctrl+T']]],
+   ['---'],['移動・変形',()=>setTool('move'),'Ctrl+T'],['キャンバスサイズを変更…',openSizeDlg]]],
  ['レイヤー',[['新規レイヤー',addLayer],['レイヤーを複製',dupLayer],['下のレイヤーと結合',mergeDown],['レイヤーを削除',delLayer],['---'],['クリッピングマスク切替',()=>toggleClip(AL)]]],
  ['表示',[['全体表示',fitView],['100%',()=>zoomAt(stage.clientWidth/2,stage.clientHeight/2,1)],['拡大',()=>$('zin').click()],['縮小',()=>$('zout').click()]]],
  ['ヘルプ',[['ショートカット一覧',()=>alert(HELP)]]]

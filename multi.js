@@ -5,7 +5,8 @@
    ・Undo/Redo は、変わった範囲を画像(PNG)で送って反映する
    ・通信は Firebase Realtime Database(匿名ログイン)。firebase-config.js に設定を書く
    ============================================================ */
-const MAX_PLAYERS = 8, MAX_OWN_LAYERS = 6;
+const DEFAULT_MAX = 8, MAX_LIMIT = 32, MAX_OWN_LAYERS = 6;
+const maxOf = () => (S && S.meta && S.meta.max >= 2 && S.meta.max <= MAX_LIMIT) ? S.meta.max | 0 : DEFAULT_MAX;
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const COLORS = [0xff6b6b, 0xffa94d, 0xffd43b, 0x69db7c, 0x38d9a9, 0x4dabf7, 0x9775fa, 0xf783ac];
 const hx = v => '#' + (v >>> 0).toString(16).padStart(6, '0');
@@ -39,6 +40,8 @@ async function firebaseBackend() {
         onLive: (uid, cb) => offs.push(D.onChildAdded(R('live/' + uid), s => cb(s.key, s.val()))),
         pushOp: v => D.push(R('ops'), v),
         pushLive: (uid, v) => D.push(R('live/' + uid), v),
+        pushChat: v => D.push(R('chat'), v),
+        onChat: cb => offs.push(D.onChildAdded(D.query(R('chat'), D.limitToLast(50)), s => cb(s.key, s.val()))),
         clearLive: uid => D.remove(R('live/' + uid)),
         setPresence(uid) {
           const r = R('online/' + uid), c = R('cur/' + uid);
@@ -107,14 +110,14 @@ const send = fn => { if (!S) return; const s = S; s.sendQ = s.sendQ.then(fn).cat
 
 export const active = () => !!S;
 
-export async function enter(api, { code, name, create, size }) {
+export async function enter(api, { code, name, create, size, max }) {
   if (S) throw new Error('すでにルームに入っています');
   const be = window.PAINTAB_BACKEND || await firebaseBackend();
   const uid = await be.init();
   let room, meta;
   if (create) {
     for (let k = 0; k < 5 && !room; k++) {
-      const c = genCode(), r = be.room(c), m = { w: size[0], h: size[1], t: Date.now(), owner: uid };
+      const c = genCode(), r = be.room(c), m = { w: size[0], h: size[1], t: Date.now(), owner: uid, max: Math.min(MAX_LIMIT, Math.max(2, max | 0 || DEFAULT_MAX)) };
       if (await r.createMeta(m)) { room = r; meta = m; code = c; } else r.close();
     }
     if (!room) throw new Error('ルームを作れませんでした。もう一度お試しください');
@@ -126,7 +129,7 @@ export async function enter(api, { code, name, create, size }) {
   }
   try {
     const [online, players] = await Promise.all([room.getOnline(), room.getPlayers()]);
-    if (!online[uid] && Object.keys(online).length >= MAX_PLAYERS) throw new Error(`このルームは満員です(最大${MAX_PLAYERS}人)`);
+    if (!online[uid] && Object.keys(online).length >= ((meta.max >= 2 && meta.max <= MAX_LIMIT) ? meta.max : DEFAULT_MAX)) throw new Error(`このルームは満員です(最大${(meta.max >= 2 && meta.max <= MAX_LIMIT) ? meta.max : DEFAULT_MAX}人)`);
     const used = new Set(Object.values(players).map(p => p.k));
     const me = players[uid] || { j: Date.now(), k: COLORS.find(c => !used.has(c)) ?? COLORS[Object.keys(players).length % COLORS.length] };
     me.n = (name || 'ゲスト').slice(0, 12);
@@ -160,6 +163,8 @@ export async function enter(api, { code, name, create, size }) {
   room.onCursors(map => { if (!S) return; S.cursors = map; api.ovlDirty(); });
   room.onOps((key, op) => { if (!S) return; const s = S; s.applyQ = s.applyQ.then(() => applyOp(op)).catch(e => console.warn('[multi] apply', e)); });
   room.setPresence(uid);
+  room.onChat((k, v) => { if (S) addChat(v); });
+  buildChat();
 
   api.setHooks({ strokeBegin, strokeEnd, strokeCancel, regionChanged, cursor, drawCursors, openPanel, leave, layersChanged, canAdd, ownCount });
   updateUI();
@@ -362,11 +367,61 @@ function drawCursors(ctx, toScr) {
   ctx.restore();
 }
 
+/* ---------------- チャット ---------------- */
+let chatUI = null;
+function buildChat() {
+  if (!document.getElementById('mpChatCss')) {
+    const st = document.createElement('style'); st.id = 'mpChatCss';
+    st.textContent = `#chatBtn{position:relative;margin-right:6px}#chatBtn .bd{position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;border-radius:8px;background:#e5534b;color:#fff;font-size:10px;line-height:16px;text-align:center;padding:0 4px}
+#chatBox{position:fixed;right:12px;bottom:12px;width:min(320px,92vw);height:min(360px,60vh);z-index:60;background:var(--panel,#222);border:1px solid var(--edge,#444);border-radius:10px;display:none;flex-direction:column;box-shadow:0 8px 30px #0008}
+#chatBox.open{display:flex}#chatBox .hd{display:flex;align-items:center;padding:8px 10px;border-bottom:1px solid var(--edge,#444);font-weight:600}
+#chatBox .hd span{flex:1}#chatBox .ls{flex:1;overflow:auto;padding:8px 10px;display:flex;flex-direction:column;gap:6px;font-size:13px}
+#chatBox .ls div{word-break:break-word}#chatBox .ls b{margin-right:6px}#chatBox .ls .me{align-self:flex-end;text-align:right}
+#chatBox .in{display:flex;gap:6px;padding:8px;border-top:1px solid var(--edge,#444)}#chatBox .in input{flex:1;min-width:0}`;
+    document.head.appendChild(st);
+  }
+  const btn = document.createElement('button'); btn.className = 'sm'; btn.id = 'chatBtn'; btn.title = 'チャット';
+  btn.innerHTML = '<span class="ms">chat</span>';
+  const rb = $('roomBtn'); rb.after(btn);
+  const box = document.createElement('div'); box.id = 'chatBox';
+  box.innerHTML = '<div class="hd"><span>チャット</span><button class="sm" id="chatX"><span class="ms">close</span></button></div><div class="ls"></div><div class="in"><input type="text" maxlength="200" placeholder="メッセージ" id="chatIn"><button class="sm" id="chatGo"><span class="ms">send</span></button></div>';
+  document.body.appendChild(box);
+  chatUI = { btn, box, ls: box.querySelector('.ls'), inp: box.querySelector('#chatIn'), unread: 0, last: 0 };
+  const toggle = open => { box.classList.toggle('open', open); if (open) { chatUI.unread = 0; badge(); chatUI.ls.scrollTop = 1e9; chatUI.inp.focus(); } };
+  btn.onclick = () => toggle(!box.classList.contains('open'));
+  box.querySelector('#chatX').onclick = () => toggle(false);
+  const go = () => {
+    const t = chatUI.inp.value.trim(); if (!t) return;
+    const now = Date.now(); if (now - chatUI.last < 700) return; chatUI.last = now;
+    chatUI.inp.value = '';
+    const p = S.players[S.uid], v = { u: S.uid, n: S.name, k: p ? p.k : 0x888888, m: t.slice(0, 200), t: now };
+    send(() => S.room.pushChat(v));
+  };
+  box.querySelector('#chatGo').onclick = go;
+  chatUI.inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); go(); } e.stopPropagation(); });
+}
+function badge() {
+  if (!chatUI) return; let b = chatUI.btn.querySelector('.bd');
+  if (!chatUI.unread) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('span'); b.className = 'bd'; chatUI.btn.appendChild(b); }
+  b.textContent = chatUI.unread > 99 ? '99+' : chatUI.unread;
+}
+function addChat(v) {
+  if (!chatUI || !v || typeof v.m !== 'string') return;
+  const d = document.createElement('div'), mine = v.u === S.uid; if (mine) d.className = 'me';
+  const n = document.createElement('b'); n.textContent = String(v.n || '…').slice(0, 12); n.style.color = hx(typeof v.k === 'number' ? v.k : 0x888888);
+  d.append(n, document.createTextNode(v.m.slice(0, 200)));
+  const ls = chatUI.ls, near = ls.scrollHeight - ls.scrollTop - ls.clientHeight < 60;
+  ls.appendChild(d); while (ls.children.length > 100) ls.firstChild.remove();
+  if (near || mine) ls.scrollTop = 1e9;
+  if (!chatUI.box.classList.contains('open') && !mine) { chatUI.unread++; badge(); }
+}
+
 /* ---------------- 画面(人数・パネル) ---------------- */
 function onlineCount() { return Math.max(1, Object.keys(S.online).length); }
 function updateUI() {
   if (!S) return;
-  const b = $('roomBtn'); if (b) { b.hidden = false; b.innerHTML = `<span class="ms">group</span>${onlineCount()}/${MAX_PLAYERS}`; }
+  const b = $('roomBtn'); if (b) { b.hidden = false; b.innerHTML = `<span class="ms">group</span>${onlineCount()}/${maxOf()}`; }
   const d = $('roomPanel'); if (d && d.open) fillPanel();
 }
 const inviteLink = () => location.origin + location.pathname + '?room=' + S.code;
@@ -378,7 +433,7 @@ function fillPanel() {
     `<span style="color:${S.online[u] ? '#6bd490' : '#888'}"><span class="dot"></span>${S.online[u] ? 'オンライン' : '退出中'}</span></li>`).join('');
   d.innerHTML = `<h3>ルーム ${S.code}</h3>
     <div class="row"><input type="text" id="rpLink" readonly style="flex:1;width:auto" value="${esc(inviteLink())}"><button class="btn" id="rpCopy">コピー</button></div>
-    <div class="note">このリンクを送ると、みんなが入れます(最大${MAX_PLAYERS}人)。</div>
+    <div class="note">このリンクを送ると、みんなが入れます(最大${maxOf()}人)。</div>
     <ul style="list-style:none;margin:10px 0;padding:0">${list}</ul>
     <div class="note">それぞれ自分のレイヤー(1人${MAX_OWN_LAYERS}枚まで)に描きます。選択・変形・塗りつぶしなども、自分のレイヤーにだけ使えます。他の人の絵は触れません。元に戻す・やり直しは、自分の操作だけに効きます。</div>
     <div class="row" style="justify-content:space-between;margin-top:12px">
@@ -405,5 +460,6 @@ export async function leave() {
   s.api.setHooks(null);
   try { s.room.close(); await Promise.race([s.room.clearPresence(s.uid), new Promise(r => setTimeout(r, 1500))]); } catch (e) { }
   const b = $('roomBtn'); if (b) b.hidden = true;
+  if (chatUI) { chatUI.btn.remove(); chatUI.box.remove(); chatUI = null; }
   s.api.leaveRoomDoc();
 }
