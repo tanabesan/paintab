@@ -271,11 +271,18 @@ html,body{touch-action:manipulation}
 @media (max-width:600px){#logo .lt{display:none}#logo .lh{display:inline;font-size:20px;color:var(--text)}#logo{margin:0 4px 0 0}#zoom{display:none}.menu>button{padding:10px 8px}.menu:nth-child(5){display:none}}
 @media (max-width:430px){#tools{gap:1px;padding-left:4px;padding-right:4px}.tool{width:37px}.sep{margin:0 3px}.menu>button{padding:10px 5px}}
 @media (max-width:375px){.menu>button{padding:10px 3px}#mbUndo,#mbRedo{width:34px}}
+#roomBtn{margin-left:auto;margin-right:6px;white-space:nowrap}
+#roomBtn[hidden]{display:none}
+#roomBtn~#mbRight{margin-left:6px}
+.rmSec{border:1px solid var(--line);background:var(--panel2);border-radius:6px;padding:10px;margin:10px 0}
+.rmSec b{display:block;margin-bottom:6px}
+#roomDlg{width:min(420px,94vw)}
+#roomPanel{width:min(420px,94vw)}
 </style>
 </head>
 <body>
 <div id="app">
-  <div id="menubar"><div id="logo" title="作品一覧へ"><span class="lt">Pain<span>tab</span></span><span class="lh">⌂</span></div><div id="menus"></div><div id="mbRight"><button class="sm" id="mbUndo" title="元に戻す">↶</button><button class="sm" id="mbRedo" title="やり直し">↷</button><button class="sm" id="dockToggle">パネル</button></div></div>
+  <div id="menubar"><div id="logo" title="作品一覧へ"><span class="lt">Pain<span>tab</span></span><span class="lh">⌂</span></div><div id="menus"></div><button class="sm" id="roomBtn" hidden>👥</button><div id="mbRight"><button class="sm" id="mbUndo" title="元に戻す">↶</button><button class="sm" id="mbRedo" title="やり直し">↷</button><button class="sm" id="dockToggle">パネル</button></div></div>
 
   <div id="prop">
     <div id="toolName">ブラシ</div>
@@ -374,7 +381,7 @@ html,body{touch-action:manipulation}
 
 <div id="home">
   <div id="homeHead"><h1 class="logo">Pain<span>tab</span></h1>
-    <button class="btn" id="homeImport">読み込み</button><button class="btn" id="homeNew" style="border-color:var(--accent)">＋ 新規作品</button></div>
+    <button class="btn" id="homeRoom">👥 みんなで描く</button><button class="btn" id="homeImport">読み込み</button><button class="btn" id="homeNew" style="border-color:var(--accent)">＋ 新規作品</button></div>
   <div id="works"></div>
   <details id="about"><summary>Paintab について</summary>
     <p>Paintab は、ブラウザだけで使える無料のお絵描きツールです。インストールやログインは要りません。</p>
@@ -411,6 +418,20 @@ html,body{touch-action:manipulation}
   <div class="row" style="justify-content:space-between;margin-top:10px"><button class="btn" id="penReset">このブラシを初期値に戻す</button><button class="btn" id="penClose" style="border-color:var(--accent)">閉じる</button></div>
 </dialog>
 
+<dialog id="roomDlg">
+  <h3>みんなで描く</h3>
+  <div class="row"><label>名前</label><input type="text" id="rmName" maxlength="12"></div>
+  <div class="rmSec"><b>ルームを作る</b>
+    <div class="row"><label>キャンバス</label><select id="rmSize"><option value="1280x720">1280×720(横長)</option><option value="1024x1024">1024×1024(正方形)</option><option value="1600x1200">1600×1200(大きめ)</option></select></div>
+    <button class="btn" id="rmCreate" style="border-color:var(--accent)">ルームを作る</button></div>
+  <div class="rmSec"><b>ルームに入る</b>
+    <div class="row"><input type="text" id="rmCode" maxlength="6" placeholder="コード(6文字)" style="text-transform:uppercase;width:140px"><button class="btn" id="rmJoin">入る</button></div></div>
+  <div class="note">同じキャンバスに、最大8人で同時に描けます。それぞれ自分のレイヤーに描きます。</div>
+  <div class="note" id="rmNote" style="color:#ffb86b;margin-top:6px"></div>
+  <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" id="rmClose">閉じる</button></div>
+</dialog>
+<dialog id="roomPanel"></dialog>
+
 <script>
 (()=>{
 'use strict';
@@ -439,6 +460,8 @@ let st=null;                 // 描画中のストローク
 let nextId=1;
 let curId=null,curName='無題',inHome=false,homeUrls=[];
 let lastWarn=-9999,activeType='',qsDrag=false,lp=null,pickDrag=null,tri=0;
+let MP=null,ROOM=false;       // マルチ(multi.js)のフックと「ルーム中」フラグ
+const roomBlock=what=>{if(!ROOM)return false;msg((what||'この操作')+'はルーム中は使えません');return true;};
 
 /* ブラシ */
 const PRESETS=[
@@ -474,7 +497,7 @@ function redo(){flushTransform();const e=hist.r.pop();if(!e)return;e.redo();hist
 function afterHist(){syncHist();renderLayers();syncLayerUI();composeNow();markDirty();ovlDirty();}
 function regionEntry(layer,x,y,before){
   let img=before;
-  const swap=()=>{const c=layer.ctx,cur=c.getImageData(x,y,img.width,img.height);c.putImageData(img,x,y);img=cur;};
+  const swap=()=>{const c=layer.ctx,cur=c.getImageData(x,y,img.width,img.height);c.putImageData(img,x,y);img=cur;if(MP&&layer.mp&&layer.mp.mine)MP.regionChanged(layer,x,y,img.width,img.height);};
   return {undo:swap,redo:swap};
 }
 
@@ -486,14 +509,14 @@ function makeLayer(name){
 const idxOf=l=>layers.indexOf(l);
 function insertLayer(l,i){layers.splice(i,0,l);}
 function removeLayer(l){const i=idxOf(l);if(i>=0)layers.splice(i,1);if(AL===l)AL=layers[Math.min(i,layers.length-1)]||null;}
-function addLayer(){
+function addLayer(){if(roomBlock('レイヤーの追加'))return;
   flushTransform();
   const l=makeLayer('レイヤー '+(layers.length+1)),i=idxOf(AL)+1,prev=AL;
   insertLayer(l,i);AL=l;
   pushH({undo:()=>{removeLayer(l);AL=prev;},redo:()=>{insertLayer(l,i);AL=l;}});
   renderLayers();syncLayerUI();composeNow();return l;
 }
-function dupLayer(){
+function dupLayer(){if(roomBlock('レイヤーの複製'))return;
   flushTransform();
   const s=AL,l=makeLayer(s.name+' のコピー');l.ctx.drawImage(s.cv,0,0);
   l.vis=s.vis;l.op=s.op;l.blend=s.blend;l.lock=s.lock;l.clip=s.clip;
@@ -501,20 +524,20 @@ function dupLayer(){
   pushH({undo:()=>{removeLayer(l);AL=prev;},redo:()=>{insertLayer(l,i);AL=l;}});
   renderLayers();syncLayerUI();composeNow();
 }
-function delLayer(){
+function delLayer(){if(roomBlock('レイヤーの削除'))return;
   flushTransform();
   if(layers.length<2){msg('レイヤーは最低1枚必要です');return;}
   const l=AL,i=idxOf(l);removeLayer(l);
   pushH({undo:()=>{insertLayer(l,i);AL=l;},redo:()=>{removeLayer(l);}});
   renderLayers();syncLayerUI();composeNow();
 }
-function moveLayer(from,to){
+function moveLayer(from,to){if(roomBlock('レイヤーの並べ替え'))return;
   if(from===to||to<0||to>=layers.length)return;
   const l=layers[from];layers.splice(from,1);layers.splice(to,0,l);
   pushH({undo:()=>{const k=idxOf(l);layers.splice(k,1);layers.splice(from,0,l);},redo:()=>{const k=idxOf(l);layers.splice(k,1);layers.splice(to,0,l);}});
   renderLayers();syncLayerUI();composeNow();
 }
-function mergeDown(){
+function mergeDown(){if(roomBlock('レイヤーの結合'))return;
   flushTransform();
   const i=idxOf(AL);if(i<1){msg('一番下のレイヤーは結合できません');return;}
   const up=AL,lo=layers[i-1];
@@ -530,7 +553,7 @@ function mergeDown(){
   });
   renderLayers();syncLayerUI();composeNow();
 }
-function toggleLock(l){
+function toggleLock(l){if(roomBlock('アルファロック'))return;
   flushTransform();
   const o=!!l.lock,n=!o;l.lock=n;
   const set=v=>{l.lock=v;renderLayers();syncLayerUI();};
@@ -538,7 +561,7 @@ function toggleLock(l){
   renderLayers();syncLayerUI();
   msg(n?'アルファロックON: 透明部分を保護します':'アルファロックOFF');
 }
-function toggleClip(l){
+function toggleClip(l){if(roomBlock('クリッピング'))return;
   flushTransform();
   if(!l)return;
   if(idxOf(l)<1){msg('一番下のレイヤーはクリッピングできません');return;}
@@ -548,7 +571,7 @@ function toggleClip(l){
   renderLayers();syncLayerUI();composeNow();
   msg(n?'クリッピングON: 下のレイヤーの形で切り抜いて表示します':'クリッピングOFF');
 }
-function startLayerDrag(e,from,li){      // ☰ をつかんで並べ替え(マウス・指・ペン共通)
+function startLayerDrag(e,from,li){if(ROOM)return;      // ☰ をつかんで並べ替え(マウス・指・ペン共通)
   e.preventDefault();e.stopPropagation();
   const ul=$('layerList'),grip=e.currentTarget,rows=[...ul.children];
   grip.setPointerCapture(e.pointerId);li.classList.add('dragging');
@@ -571,7 +594,7 @@ function startLayerDrag(e,from,li){      // ☰ をつかんで並べ替え(マ�
   const up=ev=>end(ev,true),cancel=ev=>end(ev,false);
   grip.addEventListener('pointermove',mv);grip.addEventListener('pointerup',up);grip.addEventListener('pointercancel',cancel);
 }
-function renameLayer(l){
+function renameLayer(l){if(roomBlock('レイヤー名の変更'))return;
   const o=l.name,n=prompt('レイヤー名',o);
   if(n&&n.trim()&&n.trim()!==o){const nn=n.trim();l.name=nn;
     pushH({undo:()=>{l.name=o;renderLayers();},redo:()=>{l.name=nn;renderLayers();}});renderLayers();}
@@ -581,20 +604,20 @@ function renderLayers(){
   for(let i=layers.length-1;i>=0;i--){
     const l=layers[i],li=document.createElement('li');
     if(l===AL)li.classList.add('on');
-    li.dataset.i=i;if(l.clip&&i>0)li.classList.add('clipped');
+    li.dataset.i=i;if(l.clip&&i>0)li.classList.add('clipped');if(l.mp)li.style.borderLeft='4px solid '+hex6(l.mp.color);
     const eye=document.createElement('button');eye.className='eye'+(l.vis?'':' off');eye.textContent=l.vis?'👁':'–';eye.title='表示/非表示';
-    eye.onclick=e=>{e.stopPropagation();const o=l.vis,n=!o;l.vis=n;
+    eye.onclick=e=>{e.stopPropagation();if(ROOM){l.vis=!l.vis;renderLayers();composeNow();return;}const o=l.vis,n=!o;l.vis=n;
       pushH({undo:()=>{l.vis=o;renderLayers();composeNow();},redo:()=>{l.vis=n;renderLayers();composeNow();}});renderLayers();composeNow();};
     const th=document.createElement('canvas');th.className='th';th.dataset.id=l.id;
     const nm=document.createElement('span');nm.className='ln';nm.textContent=l.name;nm.title='ダブルクリックで名前変更';
     const grip=document.createElement('span');grip.className='grip';grip.textContent='☰';grip.title='つかんで上下に動かすと並べ替え';
-    grip.addEventListener('pointerdown',e=>startLayerDrag(e,i,li));grip.onclick=e=>e.stopPropagation();
+    grip.addEventListener('pointerdown',e=>startLayerDrag(e,i,li));grip.onclick=e=>e.stopPropagation();if(ROOM)grip.style.visibility='hidden';
     li.append(grip,eye,th,nm);
-    {const ab=document.createElement('button');ab.className='clipb'+(l.lock?' on':'');ab.textContent='α';ab.title='アルファロック(透明部分を保護)';ab.onclick=e=>{e.stopPropagation();toggleLock(l);};li.appendChild(ab);}
-    if(i>0){const cb=document.createElement('button');cb.className='clipb'+(l.clip?' on':'');cb.textContent='↳';cb.title='クリッピング(下のレイヤーの形で切り抜く)';
+    if(!ROOM){const ab=document.createElement('button');ab.className='clipb'+(l.lock?' on':'');ab.textContent='α';ab.title='アルファロック(透明部分を保護)';ab.onclick=e=>{e.stopPropagation();toggleLock(l);};li.appendChild(ab);}
+    if(ROOM){}else if(i>0){const cb=document.createElement('button');cb.className='clipb'+(l.clip?' on':'');cb.textContent='↳';cb.title='クリッピング(下のレイヤーの形で切り抜く)';
       cb.onclick=e=>{e.stopPropagation();toggleClip(l);};li.appendChild(cb);}
     else{const ph=document.createElement('span');ph.className='clipb ph';li.appendChild(ph);}
-    li.onclick=()=>{flushTransform();AL=l;renderLayers();syncLayerUI();};
+    li.onclick=()=>{if(ROOM&&!(l.mp&&l.mp.mine))return;flushTransform();AL=l;renderLayers();syncLayerUI();};
     li.ondblclick=()=>renameLayer(l);
     ul.appendChild(li);
   }
@@ -613,6 +636,7 @@ function syncLayerUI(){
   if(!AL)return;
   $('lBlend').value=AL.blend;$('lOp').value=Math.round(AL.op*100);$('lOpN').value=Math.round(AL.op*100);$('lLock').checked=AL.lock;
   $('lClip').classList.toggle('on',!!AL.clip&&idxOf(AL)>0);
+  ['lBlend','lOp','lOpN','lLock','lClip','lAdd','lDup','lDel','lMerge','lUp','lDown','lRename'].forEach(id=>{const e=$(id);if(e)e.disabled=ROOM;});
 }
 function bindLayerProp(el,apply,get){
   let old,lyr;
@@ -642,6 +666,11 @@ function previewFor(l){
     scx.clearRect(0,0,DW,DH);scx.drawImage(l.cv,0,0);
     scx.save();scx.imageSmoothingQuality='high';scx.translate(tf.cx,tf.cy);scx.rotate(tf.ang);
     scx.drawImage(tf.src,-tf.hw,-tf.hh,tf.hw*2,tf.hh*2);scx.restore();return scratch;
+  }
+  if(l.live){
+    scx.clearRect(0,0,DW,DH);scx.drawImage(l.cv,0,0);
+    scx.save();scx.globalAlpha=l.live.op;scx.globalCompositeOperation=l.live.erase?'destination-out':'source-over';
+    scx.drawImage(l.live.cv,0,0);scx.restore();return scratch;
   }
   return null;
 }
@@ -825,6 +854,7 @@ bindVS('qsOp',f=>{P.op=Math.round(1+99*f);syncBrushUI();});
 /* ============ ツール切替 ============ */
 const TOOLNAMES={brush:'ブラシ',eraser:'消しゴム',fill:'塗りつぶし',pick:'スポイト',select:'選択範囲',move:'移動・変形',hand:'手のひら'};
 function setTool(t){
+  if(ROOM&&(t==='fill'||t==='select'||t==='move')){msg('塗りつぶし・選択・変形はルーム中は使えません');return;}
   if(t!=='move')flushTransform();
   if(t==='move'&&!tf){if(!beginTransform())return;}
   tool=t;
@@ -867,7 +897,7 @@ function strokeSeg(x1,y1,p1){
     const f=t/d,p=p0+(p1-p0)*f;stamp(x0+dx*f,y0+dy*f,p);
     t+=Math.max(0.6,s.size*(s.pS?(0.2+0.8*p):1)*s.sp);
   }
-  s.carry=t-d;s.last={x:x1,y:y1,p:p1};
+  s.carry=t-d;s.last={x:x1,y:y1,p:p1};if(s.pts)s.pts.push([x1,y1,p1]);
 }
 function beginStroke(x,y,p,erase){
   if(!AL.vis){msg('非表示のレイヤーには描けません(👁をオンにしてください)');return false;}
@@ -876,7 +906,7 @@ function beginStroke(x,y,p,erase){
   flushTransform();
   const s={layer:AL,erase,size:P.size,flow:P.flow/100,op:P.op/100,hard:P.hard,sp:P.sp,sm:P.sm,pS:P.pS,pO:P.pO,
     col:color,colStr:hex6(color),last:{x,y,p},carry:0,sp_:{x,y,p},bb:{x0:x,y0:y,x1:x,y1:y}};
-  st=s;
+  st=s;s.pts=[[x,y,p]];if(MP)MP.strokeBegin(s);
   sctx.save();if(sel)sctx.clip(sel.path);
   stamp(x,y,p);s.carry=Math.max(0.6,s.size*(s.pS?(0.2+0.8*p):1)*s.sp);
   if(!erase)useColor();
@@ -910,10 +940,11 @@ function finishStroke(){
     }
     sctx.clearRect(x,y,w,h);
   }
+  if(MP&&s.pts)MP.strokeEnd(s);
   composeNow();
 }
 function cancelStroke(){
-  if(!st)return;st=null;sctx.restore();sctx.clearRect(0,0,DW,DH);composeNow();
+  if(!st)return;st=null;sctx.restore();sctx.clearRect(0,0,DW,DH);if(MP)MP.strokeCancel();composeNow();
 }
 
 /* ============ 選択範囲 ============ */
@@ -931,7 +962,7 @@ function ellipsePts(a,b){
   const cx=(a.x+b.x)/2,cy=(a.y+b.y)/2,rx=Math.abs(b.x-a.x)/2,ry=Math.abs(b.y-a.y)/2,pts=[];
   for(let i=0;i<72;i++){const t=i/72*Math.PI*2;pts.push([cx+Math.cos(t)*rx,cy+Math.sin(t)*ry]);}return pts;
 }
-function selectAll(){flushTransform();setSel([[0,0],[DW,0],[DW,DH],[0,DH]]);}
+function selectAll(){if(roomBlock('選択範囲'))return;flushTransform();setSel([[0,0],[DW,0],[DW,DH],[0,DH]]);}
 function deselect(){flushTransform();sel=null;ovlDirty();}
 function selMask(){
   if(!sel)return null;
@@ -940,7 +971,7 @@ function selMask(){
   for(let i=0;i<m.length;i++)m[i]=d[i*4+3]>127?1:0;return m;
 }
 function bboxOrAll(){return sel?sel.bbox:{x:0,y:0,w:DW,h:DH};}
-function editRegion(fn){            // 選択範囲(または全体)をレイヤー上で書き換え、履歴を積む
+function editRegion(fn){if(roomBlock('この編集'))return;            // 選択範囲(または全体)をレイヤー上で書き換え、履歴を積む
   flushTransform();
   if(!AL.vis){msg('非表示のレイヤーです');return;}
   const b=bboxOrAll(),before=AL.ctx.getImageData(b.x,b.y,b.w,b.h);
@@ -955,7 +986,7 @@ function copySel(){
   clip={cv:c,x:b.x,y:b.y};msg('コピーしました');
 }
 function cutSel(){copySel();clearSel();}
-function pasteLayerFrom(cv,x,y){
+function pasteLayerFrom(cv,x,y){if(roomBlock('貼り付け'))return;
   flushTransform();
   const l=makeLayer('貼り付け');l.ctx.drawImage(cv,x,y);
   const i=idxOf(AL)+1,prev=AL;insertLayer(l,i);AL=l;
@@ -964,7 +995,7 @@ function pasteLayerFrom(cv,x,y){
   renderLayers();syncLayerUI();composeNow();setTool('move');
 }
 function pasteInternal(){if(!clip){msg('コピーしたものがありません');return;}pasteLayerFrom(clip.cv,clip.x,clip.y);}
-async function importImageAsLayer(src){
+async function importImageAsLayer(src){if(roomBlock('画像の読み込み'))return;
   const bmp=await createImageBitmap(src);
   const s=Math.min(1,DW/bmp.width,DH/bmp.height),w=Math.round(bmp.width*s),h=Math.round(bmp.height*s);
   const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(bmp,0,0,w,h);
@@ -972,7 +1003,7 @@ async function importImageAsLayer(src){
 }
 
 /* ============ 変形 ============ */
-function beginTransform(){
+function beginTransform(){if(ROOM)return false;
   if(tf)return true;
   if(!AL.vis){msg('非表示のレイヤーは変形できません');return false;}
   const bb=bboxOrAll();
@@ -1039,7 +1070,7 @@ function tfUpdate(p,shift){
 }
 
 /* ============ 塗りつぶし ============ */
-function doFill(px,py){
+function doFill(px,py){if(roomBlock('塗りつぶし'))return;
   flushTransform();
   const x=Math.floor(px),y=Math.floor(py);
   if(x<0||y<0||x>=DW||y>=DH)return;
@@ -1147,6 +1178,7 @@ stage.addEventListener('pointermove',e=>{
   if(pickDrag===e.pointerId){pickAt(toDoc(s));ovlDirty();return;}
   if(pan&&pan.id===e.pointerId){V.x=pan.vx+(s.x-pan.sx);V.y=pan.vy+(s.y-pan.sy);applyView();return;}
   const p=toDoc(s);
+  if(MP)MP.cursor(p.x,p.y);
   if(p.x>=0&&p.y>=0&&p.x<DW&&p.y<DH){
     $('status').textContent=`x:${Math.floor(p.x)}  y:${Math.floor(p.y)}   ${DW}×${DH}px`+(sel?`   選択 ${sel.bbox.w}×${sel.bbox.h}`:'');
   }
@@ -1188,7 +1220,7 @@ function endPtr(e){
 stage.addEventListener('pointerdown',e=>{if(activeId===e.pointerId)activeType=e.pointerType;});
 stage.addEventListener('pointerup',endPtr);
 stage.addEventListener('pointercancel',e=>{if(st&&activeId===e.pointerId)cancelStroke();endPtr(e);});
-stage.addEventListener('pointerleave',()=>{cursorPos=null;ovlDirty();});
+stage.addEventListener('pointerleave',()=>{cursorPos=null;if(MP)MP.cursor(null);ovlDirty();});
 stage.addEventListener('contextmenu',e=>e.preventDefault());
 
 /* ============ オーバーレイ描画 ============ */
@@ -1233,6 +1265,7 @@ function drawOvl(t){
     octx.lineWidth=4;octx.strokeStyle='#fff';octx.stroke();octx.lineWidth=1;octx.strokeStyle='#000';octx.stroke();
     octx.beginPath();octx.arc(cursorPos.x,cursorPos.y,5,0,Math.PI*2);octx.lineWidth=2;octx.strokeStyle='#fff';octx.stroke();
   }
+  if(MP)MP.drawCursors(octx,toScr);
   if(cursorPos&&(tool==='brush'||tool==='eraser')&&!pan&&!tf&&pickDrag===null&&!qsDrag){
     const r=Math.max(1.5,P.size*V.z/2);
     octx.beginPath();octx.arc(cursorPos.x,cursorPos.y,r,0,Math.PI*2);octx.lineWidth=2.5;octx.strokeStyle='rgba(0,0,0,.6)';octx.stroke();
@@ -1268,7 +1301,7 @@ const idb={db:null,
   delWork(id){return this.write(['works','meta'],t=>{t.objectStore('works').delete(id);t.objectStore('meta').delete(id);});}
 };
 let dirty=false,saveT=0,saving=false;
-function markDirty(){dirty=true;$('saveState').textContent='未保存…';clearTimeout(saveT);saveT=setTimeout(autosave,1500);}
+function markDirty(){if(ROOM)return;dirty=true;$('saveState').textContent='未保存…';clearTimeout(saveT);saveT=setTimeout(autosave,1500);}
 async function autosave(){
   if(!curId||inHome){dirty=false;return;}
   if(saving){saveT=setTimeout(autosave,800);return;}
@@ -1377,6 +1410,7 @@ $('newOk').onclick=()=>{
 const fmtDate=t=>new Date(t).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
 function hideHome(){inHome=false;$('home').hidden=true;requestAnimationFrame(()=>{fitView();composeNow();});}
 async function goHome(){
+  if(ROOM){if(!confirm('ルームから退出しますか?(描いた絵はルームに残ります)'))return;if(MP)await MP.leave();else{ROOM=false;}return;}
   flushTransform();cancelStroke();$('dock').classList.remove('show');
   await flushSave();inHome=true;$('home').hidden=false;await renderHome();
 }
@@ -1490,6 +1524,62 @@ $('homeImport').onclick=()=>$('fileIn').click();
 $('logo').onclick=()=>{if(!inHome)goHome();};
 $('tab').onclick=renameWork;
 
+/* ============ マルチ(みんなで描く) ============ */
+const roomApi={
+  get DW(){return DW;},get DH(){return DH;},
+  getLayers:()=>layers,
+  setLayers(arr){layers=arr;if(!layers.includes(AL))AL=layers[layers.length-1];renderLayers();syncLayerUI();requestCompose();},
+  makeLayer,setAL(l){AL=l;renderLayers();syncLayerUI();},
+  composeNow,requestCompose,ovlDirty,msg,setTool,
+  setHooks(h){MP=h;},
+  startRoomDoc(w,h,name){
+    flushTransform();cancelStroke();
+    resetDoc(w,h);curId=null;curName=name;
+    const b=makeLayer('背景');b.ctx.fillStyle='#fff';b.ctx.fillRect(0,0,w,h);layers.push(b);AL=b;
+    ROOM=true;dirty=false;clearTimeout(saveT);$('saveState').textContent='ルーム中';
+    afterDocChange();hideHome();
+  },
+  leaveRoomDoc(){
+    ROOM=false;MP=null;
+    try{history.replaceState(null,'',location.pathname);}catch(e){}
+    newDoc(1600,1200,true,true,'無題');dirty=false;clearTimeout(saveT);$('saveState').textContent='';
+    if(!inHome)goHome();
+  }
+};
+const roomDlg=$('roomDlg');
+function myName(){try{return localStorage.getItem('paintab-name')||'';}catch(e){return '';}}
+function openRoomDlg(code){
+  $('rmName').value=myName()||('ゲスト'+(10+Math.floor(Math.random()*90)));
+  $('rmCode').value=code||'';$('rmNote').textContent='';
+  roomDlg.showModal();
+}
+async function goRoom(opts){
+  const name=($('rmName').value||'').trim()||'ゲスト';
+  try{localStorage.setItem('paintab-name',name);}catch(e){}
+  const btns=[$('rmCreate'),$('rmJoin')];btns.forEach(b=>b.disabled=true);$('rmNote').textContent='つないでいます…';
+  try{
+    await flushSave();
+    const m=await import('./multi.js');
+    const code=await m.enter(roomApi,{name,...opts});
+    roomDlg.close();
+    try{history.replaceState(null,'',location.pathname+'?room='+code);}catch(e){}
+    if(opts.create&&MP)MP.openPanel();
+  }catch(e){
+    const t=String((e&&e.message)||e);
+    $('rmNote').textContent=
+      t==='NO_CONFIG'?'マルチ機能の設定(firebase-config.js)がまだです。「マルチ設定手順.md」の手順で Firebase を設定してください。'
+      :/operation-not-allowed|admin-restricted/i.test(t)?'Firebase の「匿名ログイン」がオフです。Authentication でオンにしてください。'
+      :/PERMISSION_DENIED|permission/i.test(t)?'Firebase のルール(database.rules.json)が設定されていないか、権限が足りません。'
+      :t;
+  }finally{btns.forEach(b=>b.disabled=false);}
+}
+$('homeRoom').onclick=()=>openRoomDlg();
+$('rmClose').onclick=()=>roomDlg.close();
+$('rmCreate').onclick=()=>{const [w,h]=$('rmSize').value.split('x').map(Number);goRoom({create:true,size:[w,h]});};
+$('rmJoin').onclick=()=>goRoom({create:false,code:$('rmCode').value});
+$('rmCode').addEventListener('keydown',e=>{if(e.key==='Enter')$('rmJoin').click();});
+$('roomBtn').onclick=()=>{if(MP)MP.openPanel();};
+
 /* ============ メニュー ============ */
 const HELP=`ショートカット
 B ブラシ / E 消しゴム / G 塗りつぶし / I スポイト
@@ -1600,6 +1690,7 @@ addEventListener('orientationchange',()=>setTimeout(fitView,300));
   if(hasIdb){inHome=true;await migrateLegacy();await renderHome();}
   else{inHome=false;$('home').hidden=true;}
   requestAnimationFrame(loop);
+  {const rp=new URLSearchParams(location.search).get('room');if(rp)openRoomDlg(rp.toUpperCase().slice(0,6));}
   window.__paint={get layers(){return layers;},get AL(){return AL;},setTool,undo,redo,addLayer,composeNow,get V(){return V;},get sel(){return sel;},get tf(){return tf;},doFill,selectAll,setSel,getDoc:()=>({DW,DH})};
 })();
 })();
