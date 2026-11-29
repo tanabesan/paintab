@@ -136,7 +136,7 @@ export async function enter(api, { code, name, create, size, max }) {
     await room.setPlayer(uid, me);
     S = {
       api, be, room, code, uid, meta, name: me.n, players: { ...players, [uid]: me }, online: {}, cursors: {},
-      layersBy: new Map(), order: new Map(), lastSig: '', mineIds: new Set(), runs: new Map(), liveCv: new Map(), done: new Set(), liveSeen: new Set(),
+      layersBy: new Map(), order: new Map(), sigBy: new Map(), lastSig: '', mineIds: new Set(), runs: new Map(), liveCv: new Map(), done: new Set(), liveSeen: new Set(),
       applyQ: Promise.resolve(), sendQ: Promise.resolve(), seq: 0, cur: null, curT: 0, curOn: false,
       tmp: null, bg: null, mine: null, warned: 0
     };
@@ -166,7 +166,7 @@ export async function enter(api, { code, name, create, size, max }) {
   room.onChat((k, v) => { if (S) addChat(v); });
   buildChat();
 
-  api.setHooks({ strokeBegin, strokeEnd, strokeCancel, regionChanged, cursor, drawCursors, openPanel, leave, layersChanged, canAdd, ownCount });
+  api.setHooks({ strokeBegin, strokeEnd, strokeCancel, regionChanged, cursor, drawCursors, openPanel, leave, layersChanged, canAdd, ownCount, canEdit, canDelete, isLeader });
   updateUI();
   api.msg(`ルーム ${code} に入りました`);
   return code;
@@ -202,23 +202,53 @@ function hasPixels(l) {
   return false;
 }
 const ownCount = () => S ? mineNow().length : 0;
+const isLeader = () => !!S && S.meta.owner === S.uid;                 // ルームを作った人は、全員のレイヤーを触れる
+const canEdit = l => !S || !l.mp || l.mp.mine || isLeader();
+function canDelete(l) {
+  if (!S) return true; if (!l || !l.mp) return false;
+  if (!canEdit(l)) return false;
+  return S.api.getLayers().filter(x => x.mp && x.mp.uid === l.mp.uid).length >= 2;
+}
+function rawName(l) {                                              // 共有する名前(表示用の「人の名前・」は付けない)
+  const own = S.players[l.mp.uid], pn = own ? own.n : '…';
+  if (l.mp.mine) return l.name === S.name ? '' : l.name;
+  if (l.name === pn) return '';
+  return l.name.startsWith(pn + '・') ? l.name.slice(pn.length + 1) : l.name;
+}
+const sigOf = arr => JSON.stringify(arr.map(l => [l.mp.lid, rawName(l), +l.op.toFixed(3), l.blend, l.clip ? 1 : 0]));
+const entriesOf = arr => arr.map(l => ({ l: l.mp.lid, n: rawName(l), o: +l.op.toFixed(3), b: l.blend, c: l.clip ? 1 : 0 }));
 function canAdd() { if (!S) return true; if (ownCount() >= MAX_OWN_LAYERS) { S.api.msg(`レイヤーは1人${MAX_OWN_LAYERS}枚までです`); return false; } return true; }
-const sigMine = () => JSON.stringify((S.order.get(S.uid) || []).map(l => [l.mp.lid, l.name, +l.op.toFixed(3), l.blend, l.clip ? 1 : 0]));
+const sigMine = () => sigOf(S.order.get(S.uid) || []);
 function layersChanged() {                                 // 自分のレイヤー構成が変わったら、一覧を送る
   if (!S || S.applying) return;
   const fresh = tagMine();
   S.order.set(S.uid, S.api.getLayers().filter(l => l.mp && l.mp.mine));
   { const f = S.order.get(S.uid)[0]; if (f && f.clip) f.clip = false; }   // 一番下の自分のレイヤーは、他人のレイヤーに切り抜かれないように
   const al = S.api.getAL();
-  if (!al || !al.mp || !al.mp.mine) { const m = S.order.get(S.uid); if (m.length) S.api.setAL(m[m.length - 1]); }
+  if (!al || !al.mp || (!al.mp.mine && !isLeader())) { const m = S.order.get(S.uid); if (m.length) S.api.setAL(m[m.length - 1]); }
+  if (isLeader()) leaderSync();
   const sig = sigMine(); if (sig === S.lastSig && !fresh.length) return;
   S.lastSig = sig;
   const id = S.uid.slice(0, 4) + Date.now().toString(36) + (S.seq++).toString(36);
   S.mineIds.add(id);
-  const ls = S.order.get(S.uid).map(l => ({ l: l.mp.lid, n: l.name === S.name ? '' : l.name, o: +l.op.toFixed(3), b: l.blend, c: l.clip ? 1 : 0 }));
+  const ls = entriesOf(S.order.get(S.uid));
   const op = { t: 'L', u: S.uid, i: id, ls };
   send(() => S.room.pushOp(op));
   for (const l of fresh) if (hasPixels(l)) regionChanged(l, 0, 0, S.meta.w, S.meta.h);   // 複製・貼り付けで増えた絵を送る
+}
+function leaderSync() {                                             // リーダーが他の人のレイヤー構成を変えたら、その人の分も送る
+  const by = new Map();
+  for (const l of S.api.getLayers()) if (l.mp && !l.mp.mine) { if (!by.has(l.mp.uid)) by.set(l.mp.uid, []); by.get(l.mp.uid).push(l); }
+  for (const [u, arr] of by) {
+    const sig = sigOf(arr); if (sig === S.sigBy.get(u)) continue;
+    S.sigBy.set(u, sig);
+    for (const l of arr) l.mp.n = rawName(l);
+    S.order.set(u, arr);
+    const id = S.uid.slice(0, 4) + Date.now().toString(36) + (S.seq++).toString(36);
+    S.mineIds.add(id);
+    const op = { t: 'LM', u: S.uid, lu: u, i: id, ls: entriesOf(arr) };
+    send(() => S.room.pushOp(op));
+  }
 }
 function relayout() {
   if (!S) return;
@@ -238,8 +268,9 @@ function relayout() {
   S.applying = true;
   try { S.api.setLayers([S.bg, ...arr]); } finally { S.applying = false; }
   const al = S.api.getAL(), m = S.order.get(S.uid) || [];
-  if ((!al || !al.mp || !al.mp.mine) && m.length) S.api.setAL(m[m.length - 1]);
+  if ((!al || !al.mp || (!al.mp.mine && !isLeader())) && m.length) S.api.setAL(m[m.length - 1]);
   S.lastSig = sigMine();
+  for (const u of S.order.keys()) if (u !== S.uid) S.sigBy.set(u, sigOf(S.order.get(u)));
 }
 function attachLive(uid) {
   if (uid === S.uid || S.liveSeen.has(uid)) return;
@@ -256,9 +287,10 @@ function handleChunk(uid, v) {
     if (r) dropRun(uid);
     let cv = S.liveCv.get(uid);
     if (!cv) { cv = document.createElement('canvas'); cv.width = S.meta.w; cv.height = S.meta.h; S.liveCv.set(uid, cv); }
-    r = { id: v.i, run: new Run(cv, v.m), cv, lid: v.y || '0' };
+    const lu = (v.yu && (v.yu === uid || uid === S.meta.owner)) ? v.yu : uid;
+    r = { id: v.i, run: new Run(cv, v.m), cv, lid: v.y || '0', lu };
     S.runs.set(uid, r);
-    const L = layerFor(uid, r.lid); L.live = { cv, op: v.m.o, erase: !!v.m.e };
+    const L = layerFor(r.lu, r.lid); L.live = { cv, op: v.m.o, erase: !!v.m.e };
   }
   for (const q of dec(v.p)) { if (!r.run.last) r.run.begin(q[0], q[1], q[2]); else r.run.seg(q[0], q[1], q[2]); }
   S.api.requestCompose();
@@ -266,7 +298,7 @@ function handleChunk(uid, v) {
 function dropRun(uid, id) {
   const r = S.runs.get(uid); if (!r || (id && r.id !== id)) return;
   r.run.clear(S.meta.w, S.meta.h); S.runs.delete(uid);
-  const L = S.layersBy.get(uid + '/' + r.lid); if (L) L.live = null;
+  const L = S.layersBy.get(r.lu + '/' + r.lid); if (L) L.live = null;
   S.api.requestCompose();
 }
 
@@ -274,19 +306,21 @@ function dropRun(uid, id) {
 async function applyOp(op) {
   if (!S || !op || S.mineIds.has(op.i)) return;         // 自分が送ったものは反映済み
   const W = S.meta.w, H = S.meta.h;
-  if (op.t === 'L') {
+  if (op.t === 'L' || op.t === 'LM') {
     if (!Array.isArray(op.ls) || op.ls.length > 12) return;
-    const ord = [];
+    if (op.t === 'LM' && op.u !== S.meta.owner) return;           // 他人のレイヤー構成を変えられるのはリーダーだけ
+    const tu = op.t === 'LM' ? String(op.lu) : op.u, ord = [];
     for (const e of op.ls) {
-      const L = layerFor(op.u, String(e.l)); L.mp.n = String(e.n || '').slice(0, 30);
+      const L = layerFor(tu, String(e.l)); L.mp.n = String(e.n || '').slice(0, 30);
       if (L.mp.mine) L.name = L.mp.n || S.name;
       L.op = Math.min(1, Math.max(0, +e.o || 0)); L.blend = typeof e.b === 'string' && e.b.length < 40 ? e.b : 'source-over'; L.clip = !!e.c;
       ord.push(L);
     }
-    S.order.set(op.u, ord);
+    S.order.set(tu, ord);
     relayout(); S.api.requestCompose(); return;
   }
-  const L = layerFor(op.u, op.l);
+  const tu = (op.lu && op.u === S.meta.owner) ? String(op.lu) : op.u;   // リーダーは他の人のレイヤーに描ける
+  const L = layerFor(tu, op.l);
   if (op.t === 's') {
     S.done.add(op.i); dropRun(op.u, op.i);
     const run = new Run(S.tmp, op), pts = dec(op.p);
@@ -309,16 +343,16 @@ function flushLive() {
   const c = S && S.cur; if (!c) return;
   const pts = c.s.pts; if (pts.length <= c.sent) return;
   const v = { i: c.id, p: enc(pts.slice(c.sent)) }; c.sent = pts.length;
-  if (!c.metaSent) { v.m = paramsOf(c.s); v.y = c.lid; c.metaSent = true; }
+  if (!c.metaSent) { v.m = paramsOf(c.s); v.y = c.lid; if (c.lu !== S.uid) v.yu = c.lu; c.metaSent = true; }
   const uid = S.uid; send(() => S.room.pushLive(uid, v));
 }
 function strokeBegin(s) {
   if (!S) return;
   const id = S.uid.slice(0, 4) + Date.now().toString(36) + (S.seq++).toString(36);
   S.mineIds.add(id);
-  tagMine(); const al = S.api.getAL(); const lid = al && al.mp ? al.mp.lid : '0';
+  tagMine(); const al = S.api.getAL(); const lid = al && al.mp ? al.mp.lid : '0', lu = al && al.mp ? al.mp.uid : S.uid;
   const patch = S.api.hasSel();                           // 選択範囲で切り抜かれる線は、できあがりの絵で送る
-  S.cur = { s, id, lid, patch, sent: 0, metaSent: false, timer: patch ? null : setInterval(flushLive, 110) };
+  S.cur = { s, id, lid, lu, patch, sent: 0, metaSent: false, timer: patch ? null : setInterval(flushLive, 110) };
 }
 function strokeEnd(s) {
   if (!S || !S.cur || S.cur.s !== s) return;
@@ -327,7 +361,7 @@ function strokeEnd(s) {
     const b = s.bb, W = S.meta.w, H = S.meta.h, x = clamp(Math.floor(b.x0), 0, W), y = clamp(Math.floor(b.y0), 0, H);
     regionChanged(s.layer, x, y, clamp(Math.ceil(b.x1), 0, W) - x, clamp(Math.ceil(b.y1), 0, H) - y); return;
   }
-  const op = { t: 's', u: S.uid, i: c.id, l: c.lid, ...paramsOf(s), p: enc(s.pts) }, uid = S.uid;
+  const op = { t: 's', u: S.uid, i: c.id, l: c.lid, ...(c.lu !== S.uid ? { lu: c.lu } : {}), ...paramsOf(s), p: enc(s.pts) }, uid = S.uid;
   send(async () => { await S.room.pushOp(op); await S.room.clearLive(uid); });
 }
 function strokeCancel() {
@@ -344,7 +378,7 @@ function regionChanged(layer, x, y, w, h) {                // Undo/Redo で変�
   const id = S.uid.slice(0, 4) + Date.now().toString(36) + (S.seq++).toString(36);
   S.mineIds.add(id);
   tagMine();
-  const op = { t: 'p', u: S.uid, i: id, l: layer.mp ? layer.mp.lid : '0', x, y, w, h, d };
+  const op = { t: 'p', u: S.uid, i: id, l: layer.mp ? layer.mp.lid : '0', ...(layer.mp && layer.mp.uid !== S.uid ? { lu: layer.mp.uid } : {}), x, y, w, h, d };
   send(() => S.room.pushOp(op));
 }
 function cursor(x, y) {
@@ -381,10 +415,10 @@ function buildChat() {
     document.head.appendChild(st);
   }
   const btn = document.createElement('button'); btn.className = 'sm'; btn.id = 'chatBtn'; btn.title = 'チャット';
-  btn.innerHTML = '<span class="ms">chat</span>';
+  btn.innerHTML = '<svg class="ms" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg>';
   const rb = $('roomBtn'); rb.after(btn);
   const box = document.createElement('div'); box.id = 'chatBox';
-  box.innerHTML = '<div class="hd"><span>チャット</span><button class="sm" id="chatX"><span class="ms">close</span></button></div><div class="ls"></div><div class="in"><input type="text" maxlength="200" placeholder="メッセージ" id="chatIn"><button class="sm" id="chatGo"><span class="ms">send</span></button></div>';
+  box.innerHTML = '<div class="hd"><span>チャット</span><button class="sm" id="chatX"><svg class="ms" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button></div><div class="ls"></div><div class="in"><input type="text" maxlength="200" placeholder="メッセージ" id="chatIn"><button class="sm" id="chatGo"><svg class="ms" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg></button></div>';
   document.body.appendChild(box);
   chatUI = { btn, box, ls: box.querySelector('.ls'), inp: box.querySelector('#chatIn'), unread: 0, last: 0 };
   const toggle = open => { box.classList.toggle('open', open); if (open) { chatUI.unread = 0; badge(); chatUI.ls.scrollTop = 1e9; chatUI.inp.focus(); } };
@@ -421,7 +455,7 @@ function addChat(v) {
 function onlineCount() { return Math.max(1, Object.keys(S.online).length); }
 function updateUI() {
   if (!S) return;
-  const b = $('roomBtn'); if (b) { b.hidden = false; b.innerHTML = `<span class="ms">group</span>${onlineCount()}/${maxOf()}`; }
+  const b = $('roomBtn'); if (b) { b.hidden = false; b.innerHTML = `<svg class="ms" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>${onlineCount()}/${maxOf()}`; }
   const d = $('roomPanel'); if (d && d.open) fillPanel();
 }
 const inviteLink = () => location.origin + location.pathname + '?room=' + S.code;
@@ -429,13 +463,13 @@ function fillPanel() {
   const d = $('roomPanel'), owner = S.meta.owner === S.uid;
   const list = Object.entries(S.players).sort((a, b) => a[1].j - b[1].j).map(([u, p]) =>
     `<li style="display:flex;align-items:center;gap:8px;padding:4px 0"><span style="width:12px;height:12px;border-radius:50%;background:${hx(p.k)};flex:none"></span>` +
-    `<span style="flex:1;overflow:hidden;text-overflow:ellipsis">${esc(p.n)}${u === S.uid ? '(あなた)' : ''}</span>` +
+    `<span style="flex:1;overflow:hidden;text-overflow:ellipsis">${esc(p.n)}${u === S.uid ? '(あなた)' : ''}${u === S.meta.owner ? ' ★リーダー' : ''}</span>` +
     `<span style="color:${S.online[u] ? '#6bd490' : '#888'}"><span class="dot"></span>${S.online[u] ? 'オンライン' : '退出中'}</span></li>`).join('');
   d.innerHTML = `<h3>ルーム ${S.code}</h3>
     <div class="row"><input type="text" id="rpLink" readonly style="flex:1;width:auto" value="${esc(inviteLink())}"><button class="btn" id="rpCopy">コピー</button></div>
     <div class="note">このリンクを送ると、みんなが入れます(最大${maxOf()}人)。</div>
     <ul style="list-style:none;margin:10px 0;padding:0">${list}</ul>
-    <div class="note">それぞれ自分のレイヤー(1人${MAX_OWN_LAYERS}枚まで)に描きます。選択・変形・塗りつぶしなども、自分のレイヤーにだけ使えます。他の人の絵は触れません。元に戻す・やり直しは、自分の操作だけに効きます。</div>
+    <div class="note">それぞれ自分のレイヤー(1人${MAX_OWN_LAYERS}枚まで)に描きます。選択・変形・塗りつぶしなども、自分のレイヤーに使えます。${owner ? 'あなたはリーダーなので、全員のレイヤーを編集・削除できます。' : '他の人のレイヤーは触れません(リーダーだけが触れます)。'}元に戻す・やり直しは、自分の操作だけに効きます。</div>
     <div class="row" style="justify-content:space-between;margin-top:12px">
       <span>${owner ? '<button class="btn" id="rpDel" style="color:#ff9a8f">ルームを削除</button>' : ''}</span>
       <span><button class="btn" id="rpLeave">退出する</button> <button class="btn" id="rpClose" style="border-color:var(--accent)">閉じる</button></span></div>`;

@@ -25,8 +25,6 @@
 <meta name="twitter:title" content="Paintab - ブラウザで描けるお絵描きツール">
 <meta name="twitter:description" content="レイヤー・選択範囲・変形に対応。スマホ・タブレットでも使えます。">
 <meta name="twitter:image" content="https://tanabesan.github.io/paintab/icon/ogp.png">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=add,arrow_downward,arrow_upward,chat,chevron_right,circle,close,drag_indicator,expand_more,group,home,image,redo,remove,send,subdirectory_arrow_right,undo,visibility,visibility_off&display=block">
 <style>
 :root{
   --ws:#2b2b2b; --bar:#2f2f2f; --panel:#3b3b3b; --panel2:#464646;
@@ -103,8 +101,8 @@ input[type=range]{accent-color:var(--accent);width:90px}
 #dockBody{flex:1;overflow:auto}
 .panel{border-bottom:1px solid var(--line)}
 .ph{background:var(--bar);padding:5px 10px;cursor:pointer;user-select:none;display:flex;justify-content:space-between}
-.ph::after{content:"expand_more";color:var(--dim);font-size:20px}
-.panel.closed .ph::after{content:"chevron_right"}
+.ph::after{content:'';width:20px;height:20px;background:var(--dim);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z'/%3E%3C/svg%3E") center/contain no-repeat}
+.panel.closed .ph::after{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z'/%3E%3C/svg%3E")}
 .panel.closed .pb{display:none}
 .pb{padding:8px 10px}
 .row{display:flex;align-items:center;gap:6px;margin:5px 0;flex-wrap:wrap}
@@ -169,7 +167,7 @@ dialog h3{margin:0 0 10px;font-size:14px}
 .wc{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;display:flex;flex-direction:column;text-align:left}
 .wc.add{border:2px dashed var(--edge);background:none;align-items:center;justify-content:center;min-height:200px;color:var(--dim);gap:6px;font-size:13px}
 .wc.add:hover{border-color:var(--accent);color:var(--text)}
-.wc.add .plus .ms{font-size:40px;vertical-align:middle}.wc.add .plus{font-size:36px;color:var(--accent);line-height:1}
+.wc.add .plus .ms{width:40px;height:40px;vertical-align:middle}.wc.add .plus{font-size:36px;color:var(--accent);line-height:1}
 .wt{aspect-ratio:4/3;background:#e9e9e9;display:grid;place-items:center;cursor:pointer;overflow:hidden;font-size:30px}
 .wt img{max-width:100%;max-height:100%;display:block}
 .wn{padding:8px 10px 0;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
@@ -280,8 +278,7 @@ html,body{touch-action:manipulation}
 .rmSec b{display:block;margin-bottom:6px}
 #roomDlg{width:min(420px,94vw)}
 #roomPanel{width:min(420px,94vw)}
-.ms,.ph::after,.ms-f{font-family:'Material Symbols Outlined';font-weight:400;font-style:normal;line-height:1;letter-spacing:normal;text-transform:none;white-space:nowrap;font-feature-settings:'liga';-webkit-font-feature-settings:'liga';-webkit-font-smoothing:antialiased;user-select:none}
-.ms{display:inline-block;font-size:1.3em;vertical-align:-.25em}
+.ms{width:1.3em;height:1.3em;fill:currentColor;vertical-align:-.3em;flex:none;pointer-events:none}
 .sm .ms,.btn .ms{margin-right:3px}
 #mbUndo .ms,#mbRedo .ms,#zin .ms,#zout .ms,#roomBtn .ms{margin-right:0}
 #roomBtn .ms{margin-right:4px}
@@ -291,11 +288,30 @@ body.room .dd button[data-noroom]{opacity:.3}
 #szAnchor button{width:28px;height:28px;padding:0;background:var(--panel2);border:1px solid var(--edge);border-radius:4px}
 #szAnchor button.on{background:var(--accent);border-color:var(--accent)}
 #sizeDlg{width:min(440px,94vw)}
+@media (max-width:600px){
+  body.room .menu:nth-child(4){display:none}
+  #roomBtn,#chatBtn{padding:0 7px;min-width:0;font-size:12px;flex:none}
+  body.room .menu>button{padding:10px 6px}
+  body.room #mbUndo,body.room #mbRedo{width:30px}
+  body.room #dockToggle{display:none}      /* 下のバーに同じ操作(レイヤー・詳細)があるので省く */
+  #roomBtn{margin-right:4px}#chatBtn{margin-right:4px}
+  body.room #mbUndo,body.room #mbRedo{width:32px}
+  body.room #dockToggle{padding:0 8px}
+  #chatBox{top:46px;bottom:auto;right:8px;height:min(46vh,340px)}
+}
+@media (max-width:375px){body.room .menu>button{padding:10px 3px}}
+@media (max-width:340px){body.room #mbRedo,body.room #mbUndo{display:none}}
+#homeHead .btn{white-space:nowrap;flex:none}
+@media (max-width:600px){
+  #homeHead{flex-wrap:wrap;row-gap:8px}
+  #homeHead .logo{flex:1 0 100%;margin-right:0}
+  #homeHead .btn{flex:1 1 auto}
+}
 </style>
 </head>
 <body>
 <div id="app">
-  <div id="menubar"><div id="logo" title="作品一覧へ"><span class="lt">Pain<span>tab</span></span><span class="lh"><span class="ms">home</span></span></div><div id="menus"></div><button class="sm" id="roomBtn" hidden><span class="ms">group</span></button><div id="mbRight"><button class="sm" id="mbUndo" title="元に戻す"><span class="ms">undo</span></button><button class="sm" id="mbRedo" title="やり直し"><span class="ms">redo</span></button><button class="sm" id="dockToggle">パネル</button></div></div>
+  <div id="menubar"><div id="logo" title="作品一覧へ"><span class="lt">Pain<span>tab</span></span><span class="lh"><svg class="ms" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></span></div><div id="menus"></div><button class="sm" id="roomBtn" hidden><svg class="ms" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg></button><div id="mbRight"><button class="sm" id="mbUndo" title="元に戻す"><svg class="ms" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z"/></svg></button><button class="sm" id="mbRedo" title="やり直し"><svg class="ms" viewBox="0 0 24 24" aria-hidden="true"><path d="M18.4 10.6C16.55 8.99 14.15 8 11.5 8c-4.65 0-8.58 3.03-9.96 7.22L3.9 16c1.05-3.19 4.05-5.5 7.6-5.5 1.95 0 3.73.72 5.12 1.88L13 16h9V7l-3.6 3.6z"/></svg></button><button class="sm" id="dockToggle">パネル</button></div></div>
 
   <div id="prop">
     <div id="toolName">ブラシ</div>
@@ -354,7 +370,7 @@ body.room .dd button[data-noroom]{opacity:.3}
         <div id="status">-</div>
         <div id="saveState"></div>
         <div class="zg"><span id="zv">100%</span>
-          <button class="sm" id="zout"><span class="ms">remove</span></button><input type="range" id="zoom" min="-30" max="30" value="0" style="width:110px"><button class="sm" id="zin"><span class="ms">add</span></button><button class="sm" id="fit">全体表示</button>
+          <button class="sm" id="zout"><svg class="ms" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 13H5v-2h14v2z"/></svg></button><input type="range" id="zoom" min="-30" max="30" value="0" style="width:110px"><button class="sm" id="zin"><svg class="ms" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg></button><button class="sm" id="fit">全体表示</button>
         </div>
       </div>
     </section>
@@ -381,9 +397,9 @@ body.room .dd button[data-noroom]{opacity:.3}
           <div class="row" style="display:none"><label class="chk"><input type="checkbox" id="lLock"> 透明部分をロック</label></div>
           <ul id="layerList"></ul>
           <div id="layerBtns">
-            <button class="sm" id="lAdd"><span class="ms">add</span>新規</button><button class="sm" id="lDup">複製</button>
-            <button class="sm" id="lUp" title="上へ"><span class="ms">arrow_upward</span>上へ</button><button class="sm" id="lDown" title="下へ"><span class="ms">arrow_downward</span>下へ</button>
-            <button class="sm" id="lClip" title="下のレイヤーの形で切り抜いて表示"><span class="ms">subdirectory_arrow_right</span>クリップ</button>
+            <button class="sm" id="lAdd"><svg class="ms" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>新規</button><button class="sm" id="lDup">複製</button>
+            <button class="sm" id="lUp" title="上へ"><svg class="ms" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z"/></svg>上へ</button><button class="sm" id="lDown" title="下へ"><svg class="ms" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12l-1.41-1.41L13 16.17V4h-2v12.17l-5.58-5.59L4 12l8 8 8-8z"/></svg>下へ</button>
+            <button class="sm" id="lClip" title="下のレイヤーの形で切り抜いて表示"><svg class="ms" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 15l-6 6-1.42-1.42L15.17 16H4V4h2v10h9.17l-3.59-3.58L13 9l6 6z"/></svg>クリップ</button>
             <button class="sm" id="lMerge">下と結合</button><button class="sm" id="lRename">名前</button><button class="sm" id="lDel">削除</button>
           </div>
         </div></div>
@@ -394,7 +410,7 @@ body.room .dd button[data-noroom]{opacity:.3}
 
 <div id="home">
   <div id="homeHead"><h1 class="logo">Pain<span>tab</span></h1>
-    <button class="btn" id="homeRoom"><span class="ms">group</span>みんなで描く</button><button class="btn" id="homeImport">読み込み</button><button class="btn" id="homeNew" style="border-color:var(--accent)"><span class="ms">add</span>新規作品</button></div>
+    <button class="btn" id="homeRoom"><svg class="ms" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>みんなで描く</button><button class="btn" id="homeImport">読み込み</button><button class="btn" id="homeNew" style="border-color:var(--accent)"><svg class="ms" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>新規作品</button></div>
   <div id="works"></div>
   <details id="about"><summary>Paintab について</summary>
     <p>Paintab は、ブラウザだけで使える無料のお絵描きツールです。インストールやログインは要りません。</p>
@@ -520,7 +536,8 @@ function pushH(e){hist.u.push(e);if(hist.u.length>80)hist.u.shift();hist.r.lengt
 function undo(){flushTransform();const e=hist.u.pop();if(!e)return;e.undo();hist.r.push(e);afterHist();}
 function redo(){flushTransform();const e=hist.r.pop();if(!e)return;e.redo();hist.u.push(e);afterHist();}
 function afterHist(){syncHist();renderLayers();syncLayerUI();composeNow();markDirty();ovlDirty();}
-const mineLayer=l=>!l.mp||l.mp.mine;
+const mineLayer=l=>!l.mp||l.mp.mine||!!(MP&&MP.canEdit&&MP.canEdit(l));
+const canTouch=l=>!ROOM||(l.mp?(l.mp.mine||!!(MP&&MP.canEdit(l))):l!==layers[0]);
 function regionEntry(layer,x,y,before,noSync){
   let img=before;
   if(ROOM&&MP&&!noSync&&mineLayer(layer))MP.regionChanged(layer,x,y,before.width,before.height);   // 今した編集を相手にも送る
@@ -553,7 +570,7 @@ function dupLayer(){if(ROOM&&MP&&!MP.canAdd())return;
 }
 function delLayer(){
   flushTransform();
-  if(ROOM){if(!MP||MP.ownCount()<2){msg('自分のレイヤーは最低1枚必要です');return;}}
+  if(ROOM){if(!MP||!MP.canDelete(AL)){msg('その人のレイヤーは最低1枚必要です(他の人のレイヤーはリーダーだけが消せます)');return;}}
   else if(layers.length<2){msg('レイヤーは最低1枚必要です');return;}
   const l=AL,i=idxOf(l);removeLayer(l);
   pushH({undo:()=>{insertLayer(l,i);AL=l;},redo:()=>{removeLayer(l);}});
@@ -561,7 +578,7 @@ function delLayer(){
 }
 function moveLayer(from,to){
   if(from===to||to<0||to>=layers.length)return;
-  if(ROOM&&!(layers[from].mp&&layers[from].mp.mine&&layers[to].mp&&layers[to].mp.mine)){msg('自分のレイヤーの中でだけ並べ替えできます');return;}
+  if(ROOM&&!(canTouch(layers[from])&&layers[from].mp&&layers[to].mp&&layers[from].mp.uid===layers[to].mp.uid)){msg('同じ人のレイヤーの中でだけ並べ替えできます');return;}
   const l=layers[from];layers.splice(from,1);layers.splice(to,0,l);
   pushH({undo:()=>{const k=idxOf(l);layers.splice(k,1);layers.splice(from,0,l);},redo:()=>{const k=idxOf(l);layers.splice(k,1);layers.splice(to,0,l);}});
   renderLayers();syncLayerUI();composeNow();
@@ -570,7 +587,7 @@ function mergeDown(){
   flushTransform();
   const i=idxOf(AL);if(i<1){msg('一番下のレイヤーは結合できません');return;}
   const up=AL,lo=layers[i-1];
-  if(ROOM&&!mineLayer(lo)){msg('下に自分のレイヤーがないので結合できません');return;}
+  if(ROOM&&!(canTouch(up)&&lo.mp&&up.mp&&lo.mp.uid===up.mp.uid)){msg('同じ人のレイヤーどうしでだけ結合できます');return;}
   let img=lo.ctx.getImageData(0,0,DW,DH);
   let usrc=up.cv;
   if(up.clip){tx.globalCompositeOperation='source-over';tx.clearRect(0,0,DW,DH);tx.drawImage(up.cv,0,0);tx.globalCompositeOperation='destination-in';tx.drawImage(lo.cv,0,0);tx.globalCompositeOperation='source-over';usrc=tmpc;}
@@ -596,14 +613,14 @@ function toggleClip(l){
   flushTransform();
   if(!l)return;
   if(idxOf(l)<1){msg('一番下のレイヤーはクリッピングできません');return;}
-  if(ROOM&&!(layers[idxOf(l)-1].mp&&layers[idxOf(l)-1].mp.mine)){msg('クリッピングは、下に自分のレイヤーがあるときだけ使えます');return;}
+  if(ROOM){const b=layers[idxOf(l)-1];if(!(canTouch(l)&&b.mp&&l.mp&&b.mp.uid===l.mp.uid)){msg('クリッピングは、同じ人のレイヤーの上でだけ使えます');return;}}
   const o=!!l.clip,n=!o;l.clip=n;
   const set=v=>{l.clip=v;renderLayers();syncLayerUI();composeNow();};
   pushH({undo:()=>set(o),redo:()=>set(n)});
   renderLayers();syncLayerUI();composeNow();
   msg(n?'クリッピングON: 下のレイヤーの形で切り抜いて表示します':'クリッピングOFF');
 }
-function startLayerDrag(e,from,li){if(ROOM&&!(layers[from].mp&&layers[from].mp.mine))return;      // ☰ をつかんで並べ替え(マウス・指・ペン共通)
+function startLayerDrag(e,from,li){if(!canTouch(layers[from]))return;      // ☰ をつかんで並べ替え(マウス・指・ペン共通)
   e.preventDefault();e.stopPropagation();
   const ul=$('layerList'),grip=e.currentTarget,rows=[...ul.children];
   grip.setPointerCapture(e.pointerId);li.classList.add('dragging');
@@ -626,7 +643,7 @@ function startLayerDrag(e,from,li){if(ROOM&&!(layers[from].mp&&layers[from].mp.m
   const up=ev=>end(ev,true),cancel=ev=>end(ev,false);
   grip.addEventListener('pointermove',mv);grip.addEventListener('pointerup',up);grip.addEventListener('pointercancel',cancel);
 }
-function renameLayer(l){if(ROOM&&!(l.mp&&l.mp.mine))return;
+function renameLayer(l){if(!canTouch(l))return;
   const o=l.name,n=prompt('レイヤー名',o);
   if(n&&n.trim()&&n.trim()!==o){const nn=n.trim();l.name=nn;
     pushH({undo:()=>{l.name=o;renderLayers();},redo:()=>{l.name=nn;renderLayers();}});renderLayers();}
@@ -638,19 +655,19 @@ function renderLayers(){
     const l=layers[i],li=document.createElement('li');
     if(l===AL)li.classList.add('on');
     li.dataset.i=i;if(l.clip&&i>0)li.classList.add('clipped');if(l.mp)li.style.borderLeft='4px solid '+hex6(l.mp.color);
-    const eye=document.createElement('button');eye.className='eye'+(l.vis?'':' off');eye.innerHTML=l.vis?'<span class="ms">visibility</span>':'<span class="ms">visibility_off</span>';eye.title='表示/非表示';
+    const eye=document.createElement('button');eye.className='eye'+(l.vis?'':' off');eye.innerHTML=l.vis?'<svg class="ms" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>':'<svg class="ms" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z"/></svg>';eye.title='表示/非表示';
     eye.onclick=e=>{e.stopPropagation();if(ROOM){l.vis=!l.vis;renderLayers();composeNow();return;}const o=l.vis,n=!o;l.vis=n;
       pushH({undo:()=>{l.vis=o;renderLayers();composeNow();},redo:()=>{l.vis=n;renderLayers();composeNow();}});renderLayers();composeNow();};
     const th=document.createElement('canvas');th.className='th';th.dataset.id=l.id;
     const nm=document.createElement('span');nm.className='ln';nm.textContent=l.name;nm.title='ダブルクリックで名前変更';
-    const grip=document.createElement('span');grip.className='grip';grip.innerHTML='<span class="ms">drag_indicator</span>';grip.title='つかんで上下に動かすと並べ替え';
-    grip.addEventListener('pointerdown',e=>startLayerDrag(e,i,li));grip.onclick=e=>e.stopPropagation();if(ROOM&&!(l.mp&&l.mp.mine))grip.style.visibility='hidden';
+    const grip=document.createElement('span');grip.className='grip';grip.innerHTML='<svg class="ms" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zm-2-8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 4c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>';grip.title='つかんで上下に動かすと並べ替え';
+    grip.addEventListener('pointerdown',e=>startLayerDrag(e,i,li));grip.onclick=e=>e.stopPropagation();if(!canTouch(l))grip.style.visibility='hidden';
     li.append(grip,eye,th,nm);
     if(!ROOM){const ab=document.createElement('button');ab.className='clipb'+(l.lock?' on':'');ab.textContent='α';ab.title='アルファロック(透明部分を保護)';ab.onclick=e=>{e.stopPropagation();toggleLock(l);};li.appendChild(ab);}
-    if(ROOM){}else if(i>0){const cb=document.createElement('button');cb.className='clipb'+(l.clip?' on':'');cb.innerHTML='<span class="ms">subdirectory_arrow_right</span>';cb.title='クリッピング(下のレイヤーの形で切り抜く)';
+    if(ROOM){}else if(i>0){const cb=document.createElement('button');cb.className='clipb'+(l.clip?' on':'');cb.innerHTML='<svg class="ms" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 15l-6 6-1.42-1.42L15.17 16H4V4h2v10h9.17l-3.59-3.58L13 9l6 6z"/></svg>';cb.title='クリッピング(下のレイヤーの形で切り抜く)';
       cb.onclick=e=>{e.stopPropagation();toggleClip(l);};li.appendChild(cb);}
     else{const ph=document.createElement('span');ph.className='clipb ph';li.appendChild(ph);}
-    li.onclick=()=>{if(ROOM&&!(l.mp&&l.mp.mine))return;flushTransform();AL=l;renderLayers();syncLayerUI();};
+    li.onclick=()=>{if(!canTouch(l))return;flushTransform();AL=l;renderLayers();syncLayerUI();};
     li.ondblclick=()=>renameLayer(l);
     ul.appendChild(li);
   }
@@ -1455,12 +1472,12 @@ async function renderHome(){
   const list=(await idb.metaAll()).sort((a,b)=>b.t-a.t);
   box.innerHTML='';
   const pending=[],tok=++homeTok;
-  const add=document.createElement('button');add.className='wc add';add.innerHTML='<div class="plus"><span class="ms">add</span></div><div>新規作品</div>';
+  const add=document.createElement('button');add.className='wc add';add.innerHTML='<div class="plus"><svg class="ms" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg></div><div>新規作品</div>';
   add.onclick=openNew;box.appendChild(add);
   for(const m of list){
     const c=document.createElement('div');c.className='wc';
     const th=document.createElement('div');th.className='wt';
-    if(m.thumb){const u=URL.createObjectURL(m.thumb);homeUrls.push(u);const im=new Image();im.src=u;im.alt='';th.appendChild(im);}else th.innerHTML='<span class="ms">image</span>';
+    if(m.thumb){const u=URL.createObjectURL(m.thumb);homeUrls.push(u);const im=new Image();im.src=u;im.alt='';th.appendChild(im);}else th.innerHTML='<svg class="ms" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>';
     th.onclick=()=>openWork(m.id);
     if(!m.thumb)pending.push([m,th]);
     const nm=document.createElement('div');nm.className='wn';nm.textContent=m.name;nm.onclick=()=>openWork(m.id);
