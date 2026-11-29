@@ -286,6 +286,7 @@ html,body{touch-action:manipulation}
 #mbUndo .ms,#mbRedo .ms,#zin .ms,#zout .ms,#roomBtn .ms{margin-right:0}
 #roomBtn .ms{margin-right:4px}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:5px;vertical-align:1px}
+body.room .dd button[data-noroom]{opacity:.3}
 </style>
 </head>
 <body>
@@ -503,9 +504,11 @@ function pushH(e){hist.u.push(e);if(hist.u.length>80)hist.u.shift();hist.r.lengt
 function undo(){flushTransform();const e=hist.u.pop();if(!e)return;e.undo();hist.r.push(e);afterHist();}
 function redo(){flushTransform();const e=hist.r.pop();if(!e)return;e.redo();hist.u.push(e);afterHist();}
 function afterHist(){syncHist();renderLayers();syncLayerUI();composeNow();markDirty();ovlDirty();}
-function regionEntry(layer,x,y,before){
+const mineLayer=l=>!l.mp||l.mp.mine;
+function regionEntry(layer,x,y,before,noSync){
   let img=before;
-  const swap=()=>{const c=layer.ctx,cur=c.getImageData(x,y,img.width,img.height);c.putImageData(img,x,y);img=cur;if(MP&&layer.mp&&layer.mp.mine)MP.regionChanged(layer,x,y,img.width,img.height);};
+  if(ROOM&&MP&&!noSync&&mineLayer(layer))MP.regionChanged(layer,x,y,before.width,before.height);   // 今した編集を相手にも送る
+  const swap=()=>{const c=layer.ctx,cur=c.getImageData(x,y,img.width,img.height);c.putImageData(img,x,y);img=cur;if(ROOM&&MP&&mineLayer(layer))MP.regionChanged(layer,x,y,img.width,img.height);};
   return {undo:swap,redo:swap};
 }
 
@@ -524,7 +527,7 @@ function addLayer(){if(ROOM&&MP&&!MP.canAdd())return;
   pushH({undo:()=>{removeLayer(l);AL=prev;},redo:()=>{insertLayer(l,i);AL=l;}});
   renderLayers();syncLayerUI();composeNow();return l;
 }
-function dupLayer(){if(roomBlock('レイヤーの複製'))return;
+function dupLayer(){if(ROOM&&MP&&!MP.canAdd())return;
   flushTransform();
   const s=AL,l=makeLayer(s.name+' のコピー');l.ctx.drawImage(s.cv,0,0);
   l.vis=s.vis;l.op=s.op;l.blend=s.blend;l.lock=s.lock;l.clip=s.clip;
@@ -547,10 +550,11 @@ function moveLayer(from,to){
   pushH({undo:()=>{const k=idxOf(l);layers.splice(k,1);layers.splice(from,0,l);},redo:()=>{const k=idxOf(l);layers.splice(k,1);layers.splice(to,0,l);}});
   renderLayers();syncLayerUI();composeNow();
 }
-function mergeDown(){if(roomBlock('レイヤーの結合'))return;
+function mergeDown(){
   flushTransform();
   const i=idxOf(AL);if(i<1){msg('一番下のレイヤーは結合できません');return;}
   const up=AL,lo=layers[i-1];
+  if(ROOM&&!mineLayer(lo)){msg('下に自分のレイヤーがないので結合できません');return;}
   let img=lo.ctx.getImageData(0,0,DW,DH);
   let usrc=up.cv;
   if(up.clip){tx.globalCompositeOperation='source-over';tx.clearRect(0,0,DW,DH);tx.drawImage(up.cv,0,0);tx.globalCompositeOperation='destination-in';tx.drawImage(lo.cv,0,0);tx.globalCompositeOperation='source-over';usrc=tmpc;}
@@ -558,9 +562,10 @@ function mergeDown(){if(roomBlock('レイヤーの結合'))return;
   removeLayer(up);AL=lo;
   let after=lo.ctx.getImageData(0,0,DW,DH);
   pushH({
-    undo:()=>{lo.ctx.putImageData(img,0,0);insertLayer(up,i);AL=up;},
-    redo:()=>{lo.ctx.putImageData(after,0,0);removeLayer(up);AL=lo;}
+    undo:()=>{lo.ctx.putImageData(img,0,0);insertLayer(up,i);AL=up;if(ROOM&&MP)MP.regionChanged(lo,0,0,DW,DH);},
+    redo:()=>{lo.ctx.putImageData(after,0,0);removeLayer(up);AL=lo;if(ROOM&&MP)MP.regionChanged(lo,0,0,DW,DH);}
   });
+  if(ROOM&&MP)MP.regionChanged(lo,0,0,DW,DH);
   renderLayers();syncLayerUI();composeNow();
 }
 function toggleLock(l){if(roomBlock('アルファロック'))return;
@@ -571,10 +576,11 @@ function toggleLock(l){if(roomBlock('アルファロック'))return;
   renderLayers();syncLayerUI();
   msg(n?'アルファロックON: 透明部分を保護します':'アルファロックOFF');
 }
-function toggleClip(l){if(roomBlock('クリッピング'))return;
+function toggleClip(l){
   flushTransform();
   if(!l)return;
   if(idxOf(l)<1){msg('一番下のレイヤーはクリッピングできません');return;}
+  if(ROOM&&!(layers[idxOf(l)-1].mp&&layers[idxOf(l)-1].mp.mine)){msg('クリッピングは、下に自分のレイヤーがあるときだけ使えます');return;}
   const o=!!l.clip,n=!o;l.clip=n;
   const set=v=>{l.clip=v;renderLayers();syncLayerUI();composeNow();};
   pushH({undo:()=>set(o),redo:()=>set(n)});
@@ -647,7 +653,7 @@ function syncLayerUI(){
   if(!AL)return;
   $('lBlend').value=AL.blend;$('lOp').value=Math.round(AL.op*100);$('lOpN').value=Math.round(AL.op*100);$('lLock').checked=AL.lock;
   $('lClip').classList.toggle('on',!!AL.clip&&idxOf(AL)>0);
-  ['lLock','lClip','lDup','lMerge'].forEach(id=>{const e=$(id);if(e)e.disabled=ROOM;});
+  ['lLock'].forEach(id=>{const e=$(id);if(e)e.disabled=ROOM;});
 }
 function bindLayerProp(el,apply,get){
   let old,lyr;
@@ -865,7 +871,6 @@ bindVS('qsOp',f=>{P.op=Math.round(1+99*f);syncBrushUI();});
 /* ============ ツール切替 ============ */
 const TOOLNAMES={brush:'ブラシ',eraser:'消しゴム',fill:'塗りつぶし',pick:'スポイト',select:'選択範囲',move:'移動・変形',hand:'手のひら'};
 function setTool(t){
-  if(ROOM&&(t==='fill'||t==='select'||t==='move')){msg('塗りつぶし・選択・変形はルーム中は使えません');return;}
   if(t!=='move')flushTransform();
   if(t==='move'&&!tf){if(!beginTransform())return;}
   tool=t;
@@ -947,7 +952,7 @@ function finishStroke(){
       s.layer.ctx.save();s.layer.ctx.globalAlpha=s.op;
       s.layer.ctx.globalCompositeOperation=s.erase?'destination-out':(s.layer.lock?'source-atop':'source-over');
       s.layer.ctx.drawImage(strokeCv,x,y,w,h,x,y,w,h);s.layer.ctx.restore();
-      pushH(regionEntry(s.layer,x,y,before));
+      pushH(regionEntry(s.layer,x,y,before,true));
     }
     sctx.clearRect(x,y,w,h);
   }
@@ -973,7 +978,7 @@ function ellipsePts(a,b){
   const cx=(a.x+b.x)/2,cy=(a.y+b.y)/2,rx=Math.abs(b.x-a.x)/2,ry=Math.abs(b.y-a.y)/2,pts=[];
   for(let i=0;i<72;i++){const t=i/72*Math.PI*2;pts.push([cx+Math.cos(t)*rx,cy+Math.sin(t)*ry]);}return pts;
 }
-function selectAll(){if(roomBlock('選択範囲'))return;flushTransform();setSel([[0,0],[DW,0],[DW,DH],[0,DH]]);}
+function selectAll(){flushTransform();setSel([[0,0],[DW,0],[DW,DH],[0,DH]]);}
 function deselect(){flushTransform();sel=null;ovlDirty();}
 function selMask(){
   if(!sel)return null;
@@ -982,7 +987,7 @@ function selMask(){
   for(let i=0;i<m.length;i++)m[i]=d[i*4+3]>127?1:0;return m;
 }
 function bboxOrAll(){return sel?sel.bbox:{x:0,y:0,w:DW,h:DH};}
-function editRegion(fn){if(roomBlock('この編集'))return;            // 選択範囲(または全体)をレイヤー上で書き換え、履歴を積む
+function editRegion(fn){            // 選択範囲(または全体)をレイヤー上で書き換え、履歴を積む
   flushTransform();
   if(!AL.vis){msg('非表示のレイヤーです');return;}
   const b=bboxOrAll(),before=AL.ctx.getImageData(b.x,b.y,b.w,b.h);
@@ -997,7 +1002,7 @@ function copySel(){
   clip={cv:c,x:b.x,y:b.y};msg('コピーしました');
 }
 function cutSel(){copySel();clearSel();}
-function pasteLayerFrom(cv,x,y){if(roomBlock('貼り付け'))return;
+function pasteLayerFrom(cv,x,y){if(ROOM&&MP&&!MP.canAdd())return;
   flushTransform();
   const l=makeLayer('貼り付け');l.ctx.drawImage(cv,x,y);
   const i=idxOf(AL)+1,prev=AL;insertLayer(l,i);AL=l;
@@ -1014,7 +1019,7 @@ async function importImageAsLayer(src){if(roomBlock('画像の読み込み'))ret
 }
 
 /* ============ 変形 ============ */
-function beginTransform(){if(ROOM)return false;
+function beginTransform(){
   if(tf)return true;
   if(!AL.vis){msg('非表示のレイヤーは変形できません');return false;}
   const bb=bboxOrAll();
@@ -1081,7 +1086,7 @@ function tfUpdate(p,shift){
 }
 
 /* ============ 塗りつぶし ============ */
-function doFill(px,py){if(roomBlock('塗りつぶし'))return;
+function doFill(px,py){
   flushTransform();
   const x=Math.floor(px),y=Math.floor(py);
   if(x<0||y<0||x>=DW||y>=DH)return;
@@ -1380,7 +1385,7 @@ function download(blob,name){
   setTimeout(()=>URL.revokeObjectURL(a.href),1500);
 }
 async function exportPNG(){flushTransform();composeNow();download(await toBlob(view),safeName()+'.png');}
-async function saveProject(){
+async function saveProject(){if(roomBlock('プロジェクト保存(PNG書き出しは使えます)'))return;
   flushTransform();
   const obj={format:'paint-studio',v:1,W:DW,H:DH,active:idxOf(AL),layers:layers.map(l=>({name:l.name,vis:l.vis,op:l.op,blend:l.blend,lock:l.lock,clip:l.clip,data:l.cv.toDataURL('image/png')}))};
   download(new Blob([JSON.stringify(obj)],{type:'application/octet-stream'}),safeName()+'.paintab');
@@ -1401,11 +1406,11 @@ $('fileIn').onchange=async e=>{
 addEventListener('paste',e=>{
   if(inHome)return;
   const items=(e.clipboardData&&e.clipboardData.items)||[];
-  for(const it of items){if(it.type.startsWith('image/')){e.preventDefault();importImageAsLayer(it.getAsFile());return;}}
+  if(!ROOM)for(const it of items){if(it.type.startsWith('image/')){e.preventDefault();importImageAsLayer(it.getAsFile());return;}}
   if(clip){e.preventDefault();pasteInternal();}
 });
 ['dragover','drop'].forEach(t=>stage.addEventListener(t,e=>e.preventDefault()));
-stage.addEventListener('drop',e=>{const f=e.dataTransfer&&e.dataTransfer.files[0];if(f&&f.type.startsWith('image/'))importImageAsLayer(f);});
+stage.addEventListener('drop',e=>{if(ROOM)return;const f=e.dataTransfer&&e.dataTransfer.files[0];if(f&&f.type.startsWith('image/'))importImageAsLayer(f);});
 
 /* 新規ダイアログ */
 const newDlg=$('newDlg');
@@ -1432,7 +1437,7 @@ async function renderHome(){
   box.innerHTML='';
   const pending=[],tok=++homeTok;
   const add=document.createElement('button');add.className='wc add';add.innerHTML='<div class="plus"><span class="ms">add</span></div><div>新規作品</div>';
-  add.onclick=()=>newDlg.showModal();box.appendChild(add);
+  add.onclick=openNew;box.appendChild(add);
   for(const m of list){
     const c=document.createElement('div');c.className='wc';
     const th=document.createElement('div');th.className='wt';
@@ -1516,7 +1521,8 @@ async function newFromImage(file){
   AL.name='画像';AL.ctx.imageSmoothingQuality='high';AL.ctx.drawImage(bmp,0,0,w,h);
   renderLayers();composeNow();markDirty();hideHome();
 }
-function renameWork(){
+const openNew=()=>{if(roomBlock('新規キャンバス'))return;newDlg.showModal();};
+function renameWork(){if(roomBlock('作品名の変更'))return;
   const n=prompt('作品名',curName);if(!n||!n.trim())return;
   curName=n.trim();$('tab').textContent=`${curName}  (${DW}×${DH} px)`;markDirty();
 }
@@ -1530,13 +1536,14 @@ async function migrateLegacy(){        // 旧版(1作品だけ保存)の絵を�
     await idb.set('migrated',1);
   }catch(e){}
 }
-$('homeNew').onclick=()=>newDlg.showModal();
+$('homeNew').onclick=openNew;
 $('homeImport').onclick=()=>$('fileIn').click();
 $('logo').onclick=()=>{if(!inHome)goHome();};
 $('tab').onclick=renameWork;
 
 /* ============ マルチ(みんなで描く) ============ */
 const roomApi={
+  hasSel:()=>!!sel,
   get DW(){return DW;},get DH(){return DH;},
   getLayers:()=>layers,getAL:()=>AL,
   setLayers(arr){layers=arr;if(!layers.includes(AL))AL=layers[layers.length-1];renderLayers();syncLayerUI();requestCompose();},
@@ -1547,11 +1554,11 @@ const roomApi={
     flushTransform();cancelStroke();
     resetDoc(w,h);curId=null;curName=name;
     const b=makeLayer('背景');b.ctx.fillStyle='#fff';b.ctx.fillRect(0,0,w,h);layers.push(b);AL=b;
-    ROOM=true;dirty=false;clearTimeout(saveT);$('saveState').textContent='ルーム中';
+    ROOM=true;document.body.classList.add('room');dirty=false;clearTimeout(saveT);$('saveState').textContent='ルーム中';
     afterDocChange();hideHome();
   },
   leaveRoomDoc(){
-    ROOM=false;MP=null;
+    ROOM=false;MP=null;document.body.classList.remove('room');
     try{history.replaceState(null,'',location.pathname);}catch(e){}
     newDoc(1600,1200,true,true,'無題');dirty=false;clearTimeout(saveT);$('saveState').textContent='';
     if(!inHome)goHome();
@@ -1604,8 +1611,9 @@ Ctrl+C / X / V コピー・切り取り・貼り付け(新規レイヤー)
 Enter 変形を確定 / Esc 変形を取り消し
 Ctrl+S プロジェクト保存 / Ctrl+E PNG書き出し
 タッチ: 2本指でピンチ拡大縮小・移動`;
+const NOROOM=new Set(['名前を変更…','新規キャンバス…','読み込み(プロジェクト・画像)…','プロジェクトを保存(.paintab)']);
 const MENUS=[
- ['ファイル',[['作品一覧へ戻る',()=>goHome()],['名前を変更…',renameWork],['---'],['新規キャンバス…',()=>newDlg.showModal()],['読み込み(プロジェクト・画像)…',()=>$('fileIn').click()],['---'],
+ ['ファイル',[['作品一覧へ戻る',()=>goHome()],['名前を変更…',renameWork],['---'],['新規キャンバス…',openNew],['読み込み(プロジェクト・画像)…',()=>{if(roomBlock('読み込み'))return;$('fileIn').click();}],['---'],
    ['プロジェクトを保存(.paintab)',saveProject,'Ctrl+S'],['PNGで書き出す',exportPNG,'Ctrl+E']]],
  ['編集',[['元に戻す',undo,'Ctrl+Z'],['やり直し',redo,'Ctrl+Y'],['---'],['切り取り',cutSel,'Ctrl+X'],['コピー',copySel,'Ctrl+C'],['貼り付け(新規レイヤー)',pasteInternal,'Ctrl+V'],
    ['---'],['全選択',selectAll,'Ctrl+A'],['選択解除',deselect,'Ctrl+D'],['選択範囲を消す',clearSel,'Delete'],['選択範囲を描画色で塗る',fillSel,'Alt+Backspace'],
@@ -1620,7 +1628,7 @@ MENUS.forEach(([label,items])=>{
   const dd=document.createElement('div');dd.className='dd';
   items.forEach(it=>{
     if(it[0]==='---'){dd.appendChild(document.createElement('hr'));return;}
-    const x=document.createElement('button');x.textContent=it[0];
+    const x=document.createElement('button');x.textContent=it[0];if(NOROOM.has(it[0]))x.dataset.noroom='1';
     if(it[2]){const s=document.createElement('span');s.textContent=it[2];x.appendChild(s);}
     x.onclick=()=>{m.classList.remove('open');it[1]();};dd.appendChild(x);
   });
