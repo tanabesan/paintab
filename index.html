@@ -10,11 +10,11 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#2b2b2b">
 <meta name="google-site-verification" content="SPyRYLYqa_qpv1UUhmB5koHqc8Vx05Mxp-4VU4l9Oy0" />
-<meta name="description" content="ブラウザで描ける、レイヤー・選択範囲・変形に対応したお絵描きツール。スマホ・タブレットでも使えます。">
+<meta name="description" content="ブラウザで描ける本格お絵描きツール。みんなで同時に描けるルーム機能、レイヤー・選択範囲・変形・対称描画に対応。スマホ・タブレットでも使えます。">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Paintab">
 <meta property="og:title" content="Paintab - ブラウザで描けるお絵描きツール">
-<meta property="og:description" content="レイヤー・選択範囲・変形に対応。スマホ・タブレットでも使えます。">
+<meta property="og:description" content="みんなで同時に描ける。レイヤー・選択範囲・変形・対称描画に対応。スマホ・タブレットでも使えます。">
 <meta property="og:image" content="https://tanabesan.github.io/paintab/icon/ogp.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -23,7 +23,7 @@
 <meta property="og:url" content="https://tanabesan.github.io/paintab/">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Paintab","url":"https://tanabesan.github.io/paintab/","description":"ブラウザで描ける、レイヤー・選択範囲・変形に対応した無料のお絵描きツール。スマホ・タブレットでも使えます。","applicationCategory":"MultimediaApplication","operatingSystem":"Any (Web browser)","inLanguage":"ja","offers":{"@type":"Offer","price":"0","priceCurrency":"JPY"}}</script>
 <meta name="twitter:title" content="Paintab - ブラウザで描けるお絵描きツール">
-<meta name="twitter:description" content="レイヤー・選択範囲・変形に対応。スマホ・タブレットでも使えます。">
+<meta name="twitter:description" content="みんなで同時に描ける。レイヤー・選択範囲・変形・対称描画に対応。スマホ・タブレットでも使えます。">
 <meta name="twitter:image" content="https://tanabesan.github.io/paintab/icon/ogp.png">
 <style>
 :root{
@@ -307,6 +307,7 @@ body.room .dd button[data-noroom]{opacity:.3}
   #homeHead .logo{flex:1 0 100%;margin-right:0}
   #homeHead .btn{flex:1 1 auto}
 }
+@media (max-width:600px){.pg:has(#symMode)>label{display:none}#symMode{width:82px;font-size:13px;padding:4px 2px}#symN{width:38px!important;padding:4px 2px}}
 </style>
 </head>
 <body>
@@ -316,10 +317,11 @@ body.room .dd button[data-noroom]{opacity:.3}
   <div id="prop">
     <div id="toolName">ブラシ</div>
 
-    <div class="pg" data-t="brush eraser fill pick"><button class="sm" id="penColor" title="色を変える"></button></div>
-    <div class="pg qb" data-t="brush eraser"><label>太さ<span class="qv"></span></label><input type="range" id="bSize" min="1" max="300"><input type="number" id="bSizeN" min="1" max="1000"></div>
-    <div class="pg qb" data-t="brush eraser"><label>不透明度<span class="qv"></span></label><input type="range" id="bOp" min="1" max="100"><input type="number" id="bOpN" min="1" max="100"></div>
-    <div class="pg" data-t="brush eraser"><button class="sm" id="penSet">詳細</button></div>
+    <div class="pg" data-t="brush eraser fill pick shape"><button class="sm" id="penColor" title="色を変える"></button></div>
+    <div class="pg qb" data-t="brush eraser blur smudge"><label>太さ<span class="qv"></span></label><input type="range" id="bSize" min="1" max="300"><input type="number" id="bSizeN" min="1" max="1000"></div>
+    <div class="pg qb" data-t="brush eraser blur smudge"><label>不透明度<span class="qv"></span></label><input type="range" id="bOp" min="1" max="100"><input type="number" id="bOpN" min="1" max="100"></div>
+    <div class="pg" data-t="brush eraser"><label>対称</label><select id="symMode"><option value="0">なし</option><option value="1">左右</option><option value="2">上下</option><option value="3">左右+上下</option><option value="4">放射</option></select><input type="number" id="symN" min="2" max="12" value="6" style="width:46px;display:none" title="放射の本数"></div>
+    <div class="pg" data-t="brush eraser blur smudge"><button class="sm" id="penSet">詳細</button></div>
     
     
     
@@ -329,11 +331,23 @@ body.room .dd button[data-noroom]{opacity:.3}
     <div class="pg" data-t="fill"><label>拡張(px)</label><input type="number" id="fGrow" min="0" max="6" value="1"></div>
     <div class="pg" data-t="fill"><label class="chk"><input type="checkbox" id="fAll" checked> 全レイヤーを参照</label></div>
 
+    <div class="pg" data-t="shape"><label>図形</label><select id="shKind"><option value="line">直線</option><option value="rect">四角</option><option value="ellipse">楕円</option><option value="poly">多角形</option></select></div>
+    <div class="pg" data-t="shape"><label>描き方</label><select id="shFill"><option value="stroke">線のみ</option><option value="fill">塗りのみ</option><option value="both">線+塗り</option></select><input type="color" id="shCol" value="#ffffff" title="線+塗りのときの塗り色"></div>
+    <div class="pg" data-t="shape"><label>線の太さ</label><input type="number" id="shW" min="1" max="300" value="6"></div>
+    <div class="pg" data-t="shape"><label>不透明度</label><input type="number" id="shOp" min="1" max="100" value="100"></div>
+    <div class="pg" data-t="shape"><span class="note" id="shNote">ドラッグで描く。Shiftで正円・正方形・45°</span></div>
+    <div class="pg" data-t="wand"><label>許容差</label><input type="number" id="wTol" min="0" max="255" value="32"></div>
+    <div class="pg" data-t="wand"><label class="chk"><input type="checkbox" id="wAll" checked> 全レイヤーを参照</label><label class="chk"><input type="checkbox" id="wContig" checked> つながった部分だけ</label></div>
+    <div class="pg" data-t="select wand"><label>範囲</label>
+      <label class="chk"><input type="radio" name="selMode" value="new" checked> 新規</label>
+      <label class="chk"><input type="radio" name="selMode" value="add"> 追加</label>
+      <label class="chk"><input type="radio" name="selMode" value="sub"> 削除</label>
+      <label class="chk"><input type="radio" name="selMode" value="int"> 共通</label></div>
     <div class="pg" data-t="select"><label>形状</label>
       <label class="chk"><input type="radio" name="selShape" value="rect" checked> 矩形</label>
       <label class="chk"><input type="radio" name="selShape" value="ellipse"> 楕円</label>
       <label class="chk"><input type="radio" name="selShape" value="lasso"> なげなわ</label></div>
-    <div class="pg" data-t="select"><button class="sm" id="sAll">全選択</button><button class="sm" id="sNone">解除</button><button class="sm" id="sDel">消去</button><button class="sm" id="sFill">塗る</button><button class="sm" id="sCopy">コピー</button><button class="sm" id="sPaste">貼付</button><button class="sm" id="sMove">変形</button></div>
+    <div class="pg" data-t="select wand"><button class="sm" id="sAll">全選択</button><button class="sm" id="sInv">反転</button><button class="sm" id="sNone">解除</button><button class="sm" id="sDel">消去</button><button class="sm" id="sFill">塗る</button><button class="sm" id="sCopy">コピー</button><button class="sm" id="sPaste">貼付</button><button class="sm" id="sMove">変形</button></div>
 
     <div class="pg" data-t="move"><button class="btn" id="tfOk" style="border-color:var(--accent)">確定</button><button class="btn" id="tfCancel">取消</button><label class="chk"><input type="checkbox" id="tfKeep"> 縦横比・角度を固定</label><span class="note">ドラッグで移動 / 角で拡大縮小 / ○で回転</span></div>
     <div class="pg" data-t="hand"><span class="note">ドラッグで画面を動かします(Spaceキー+ドラッグでも動かせます)</span></div>
@@ -344,10 +358,14 @@ body.room .dd button[data-noroom]{opacity:.3}
     <aside id="tools">
       <button class="tool on" data-tool="brush" data-name="ブラシ" title="ブラシ (B)"><svg class="i" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/></svg></button>
       <button class="tool" data-tool="eraser" data-name="消しゴム" title="消しゴム (E)"><svg class="i" viewBox="0 0 24 24"><path d="M3 15l9-9 6 6-6 6H7z"/><path d="M13 20h8"/></svg></button>
+      <button class="tool" data-tool="blur" data-name="ぼかし" title="ぼかし (R)"><svg class="i" viewBox="0 0 24 24"><path d="M12 4c3 4 5 6.5 5 9.5a5 5 0 01-10 0C7 10.5 9 8 12 4z"/><path d="M9.5 14.5a2.5 2.5 0 002.5 2.5" stroke-dasharray="1.5 2"/></svg></button>
+      <button class="tool" data-tool="smudge" data-name="指先" title="指先 (F)"><svg class="i" viewBox="0 0 24 24"><path d="M4 17c3-1 4-5 8-5s4 3 8 2"/><path d="M4 12c2-.5 3-3 6-3s3 2 6 1.5" opacity=".55"/><path d="M4 7c2 0 3-1 5-1" opacity=".3"/></svg></button>
+      <button class="tool" data-tool="shape" data-name="図形" title="図形・直線 (U)"><svg class="i" viewBox="0 0 24 24"><rect x="3.5" y="9" width="11" height="11" rx="1"/><circle cx="15.5" cy="8.5" r="5"/></svg></button>
       <button class="tool" data-tool="fill" data-name="塗りつぶし" title="塗りつぶし (G)"><svg class="i" viewBox="0 0 24 24"><path d="M5 12l7-7 7 7-7 7z"/><path d="M20 15c1.4 2 1.4 3 0 4-1.4 1-2.8 0-2-2"/></svg></button>
       <button class="tool" data-tool="pick" data-name="スポイト" title="スポイト (I)"><svg class="i" viewBox="0 0 24 24"><path d="M15 4l5 5-3 1-7 7H6v-4l7-7z"/><path d="M5 20l3-3"/></svg></button>
       <div class="sep"></div>
       <button class="tool" data-tool="select" data-name="選択範囲" title="選択範囲 (M)"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" stroke-dasharray="3 2.5"/></svg></button>
+      <button class="tool" data-tool="wand" data-name="自動選択" title="自動選択 (W)"><svg class="i" viewBox="0 0 24 24"><path d="M4 20L15 9"/><path d="M14 4v3M14 12v3M9.5 9.5h3M16.5 9.5h3M10.5 5.5l2 2M17.5 12.5l2 2M17.5 6.5l-2 2"/></svg></button>
       <button class="tool" data-tool="move" data-name="移動・変形" title="移動・変形 (V / Ctrl+T)"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg></button>
       <button class="tool" data-tool="hand" data-name="手のひら" title="手のひら (H / Space)"><svg class="i" viewBox="0 0 24 24"><path d="M8 12V6a1.5 1.5 0 013 0v5M11 11V4.5a1.5 1.5 0 013 0V11M14 11V6a1.5 1.5 0 013 0v7c0 4-2 7-6 7-3 0-4-2-6-5l-1-2a1.5 1.5 0 012.5-1.5L8 14"/></svg></button>
       <div class="sep"></div>
@@ -450,6 +468,9 @@ body.room .dd button[data-noroom]{opacity:.3}
   <div id="presets"></div>
   <div class="row" style="margin-top:10px"><label style="min-width:72px">流量</label><input type="range" id="bFlow" min="1" max="100"><input type="number" id="bFlowN" min="1" max="100"></div>
   <div class="row"><label style="min-width:72px">硬さ</label><input type="range" id="bHard" min="0" max="100"><input type="number" id="bHardN" min="0" max="100"></div>
+  <div class="row"><label style="min-width:72px">混色(厚塗り)</label><input type="range" id="bMix" min="0" max="100"><input type="number" id="bMixN" min="0" max="100"></div>
+  <div class="row"><label style="min-width:72px">粒状感</label><input type="range" id="bGrain" min="0" max="100"><input type="number" id="bGrainN" min="0" max="100"></div>
+  <div class="row"><label style="min-width:72px">安定化(ひも)</label><input type="range" id="bSt" min="0" max="100"><input type="number" id="bStN" min="0" max="100"></div>
   <div class="row"><label style="min-width:72px">手ぶれ補正</label><input type="range" id="bSm" min="0" max="100"><input type="number" id="bSmN" min="0" max="100"></div>
   <div class="row"><label class="chk"><input type="checkbox" id="bPS"> 筆圧:サイズ</label><label class="chk"><input type="checkbox" id="bPO"> 筆圧:濃度</label></div>
   <div class="row"><label class="chk"><input type="checkbox" id="fingerDraw" checked> 指でも描く</label></div>
@@ -489,6 +510,7 @@ const view=$('view'),vctx=view.getContext('2d');
 const stage=$('stage'),board=$('board');
 const ovl=$('ovl'),octx=ovl.getContext('2d');
 const strokeCv=document.createElement('canvas'),sctx=strokeCv.getContext('2d');
+const gcv=document.createElement('canvas'),gcx=gcv.getContext('2d');      // 粒状感をかけた線の置き場
 const scratch=document.createElement('canvas'),scx=scratch.getContext('2d');
 const grp=document.createElement('canvas'),gx=grp.getContext('2d'),tmpc=document.createElement('canvas'),tx=tmpc.getContext('2d');
 let V={z:1,x:0,y:0};
@@ -498,6 +520,7 @@ let recent=[],palette=[0x000000,0xffffff,0x808080,0xc0392b,0xe67e22,0xf1c40f,0x2
   0xf5b7b1,0xaed6f1,0xa9dfbf,0x6e2c00,0x34495e,0xecf0f1];
 let sel=null,selPrev=null,tf=null,clip=null;
 let st=null;                 // 描画中のストローク
+let lastEnd=null;            // 直前の線の終点(Shift+クリックで直線をひく)
 let nextId=1;
 let curId=null,curName='無題',inHome=false,homeUrls=[];
 let lastWarn=-9999,activeType='',qsDrag=false,lp=null,pickDrag=null,tri=0;
@@ -506,16 +529,24 @@ const roomBlock=what=>{if(!ROOM)return false;msg((what||'この操作')+'はル�
 
 /* ブラシ */
 const PRESETS=[
- {n:'丸ペン',k:'brush',size:10,op:100,flow:100,hard:100,sp:.07,sm:25,pS:true,pO:false},
- {n:'鉛筆',k:'brush',size:5,op:100,flow:70,hard:85,sp:.08,sm:10,pS:false,pO:true},
- {n:'筆',k:'brush',size:36,op:100,flow:60,hard:60,sp:.05,sm:30,pS:true,pO:true},
+ {n:'丸ペン',k:'brush',size:10,op:100,flow:100,hard:100,sp:.07,sm:25,st:20,pS:true,pO:false},
+ {n:'鉛筆',k:'brush',size:5,op:100,flow:70,hard:85,sp:.08,sm:10,pS:false,pO:true,g:30},
+ {n:'筆',k:'brush',size:36,op:100,flow:60,hard:60,sp:.05,sm:30,st:15,pS:true,pO:true},
  {n:'エアブラシ',k:'brush',size:90,op:100,flow:12,hard:0,sp:.08,sm:0,pS:false,pO:true},
  {n:'マーカー',k:'brush',size:28,op:55,flow:100,hard:100,sp:.06,sm:20,pS:false,pO:false},
+ {n:'色鉛筆',k:'brush',size:7,op:100,flow:80,hard:70,sp:.08,sm:8,pS:false,pO:true,g:55},
+ {n:'木炭',k:'brush',size:24,op:100,flow:85,hard:60,sp:.1,sm:5,pS:true,pO:true,g:85},
+ {n:'水彩',k:'brush',size:48,op:70,flow:22,hard:15,sp:.06,sm:35,pS:false,pO:true,g:25},
+ {n:'厚塗り',k:'brush',size:30,op:100,flow:85,hard:80,sp:.05,sm:30,st:10,pS:true,pO:true,mix:55},
+ {n:'ぼかし',k:'blur',size:44,op:100,flow:55,hard:40,sp:.12,sm:0,pS:false,pO:true},
+ {n:'指先',k:'smudge',size:36,op:100,flow:70,hard:60,sp:.08,sm:0,pS:false,pO:true},
  {n:'消しゴム',k:'eraser',size:24,op:100,flow:100,hard:100,sp:.07,sm:10,pS:true,pO:false},
  {n:'やわらか消しゴム',k:'eraser',size:60,op:100,flow:40,hard:0,sp:.08,sm:0,pS:false,pO:false}
 ];
 const PRESETS0=JSON.parse(JSON.stringify(PRESETS));
-const lastPreset={brush:PRESETS[0],eraser:PRESETS[5]};
+PRESETS.forEach(p=>{if(p.g===undefined)p.g=0;if(p.mix===undefined)p.mix=0;if(p.st===undefined)p.st=0;});
+const lastPreset={brush:PRESETS[0],eraser:PRESETS.find(p=>p.k==='eraser'),blur:PRESETS.find(p=>p.k==='blur'),smudge:PRESETS.find(p=>p.k==='smudge')};
+const isPaint=t=>t==='brush'||t==='eraser'||t==='blur'||t==='smudge';
 let P=PRESETS[0];            // 現在のブラシ設定
 
 const BLENDS=[['通常','source-over'],['乗算','multiply'],['スクリーン','screen'],['オーバーレイ','overlay'],['比較(暗)','darken'],['比較(明)','lighten'],
@@ -860,7 +891,7 @@ $('addPal').onclick=()=>{if(!palette.includes(color)){palette.push(color);render
 function useColor(){const i=recent.indexOf(color);if(i>=0)recent.splice(i,1);recent.unshift(color);if(recent.length>20)recent.pop();renderSwatches();}
 
 /* ============ ブラシ設定UI ============ */
-const BPARAMS=[['size','bSize'],['op','bOp'],['flow','bFlow'],['hard','bHard'],['sm','bSm']];
+const BPARAMS=[['size','bSize'],['op','bOp'],['flow','bFlow'],['hard','bHard'],['sm','bSm'],['st','bSt'],['g','bGrain'],['mix','bMix']];
 function syncBrushUI(){
   for(const [k,id] of BPARAMS){$(id).value=P[k];$(id+'N').value=P[k];}
   $('bPS').checked=P.pS;$('bPO').checked=P.pO;
@@ -877,7 +908,7 @@ $('bPO').onchange=()=>{P.pO=$('bPO').checked;saveSettings();};
 function renderPresets(){
   const box=$('presets');box.innerHTML='';
   PRESETS.forEach(p=>{
-    const b=document.createElement('button');b.dataset.n=p.n;b.innerHTML=`<b style="font-weight:normal">${p.n}</b><span>${p.k==='eraser'?'消し':'描画'}</span>`;
+    const b=document.createElement('button');b.dataset.n=p.n;b.innerHTML=`<b style="font-weight:normal">${p.n}</b><span>${{eraser:'消し',blur:'ぼかし',smudge:'指先'}[p.k]||'描画'}</span>`;
     b.onclick=()=>{lastPreset[p.k]=p;setTool(p.k);};box.appendChild(b);
   });
 }
@@ -902,21 +933,21 @@ bindVS('qsSize',f=>{P.size=Math.round(1+299*f*f);syncBrushUI();});
 bindVS('qsOp',f=>{P.op=Math.round(1+99*f);syncBrushUI();});
 
 /* ============ ツール切替 ============ */
-const TOOLNAMES={brush:'ブラシ',eraser:'消しゴム',fill:'塗りつぶし',pick:'スポイト',select:'選択範囲',move:'移動・変形',hand:'手のひら'};
+const TOOLNAMES={brush:'ブラシ',eraser:'消しゴム',blur:'ぼかし',smudge:'指先',shape:'図形',fill:'塗りつぶし',pick:'スポイト',select:'選択範囲',wand:'自動選択',move:'移動・変形',hand:'手のひら'};
 function setTool(t){
   if(t!=='move')flushTransform();
   if(t==='move'&&!tf){if(!beginTransform())return;}
   tool=t;
-  if(t==='brush'||t==='eraser'){P=lastPreset[t];syncBrushUI();}
+  if(isPaint(t)){P=lastPreset[t];syncBrushUI();}
   document.querySelectorAll('.tool[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));
-  $('toolName').textContent=(t==='brush'||t==='eraser')?P.n:TOOLNAMES[t];
+  $('toolName').textContent=isPaint(t)?P.n:TOOLNAMES[t];
   document.querySelectorAll('#prop .pg[data-t]').forEach(g=>g.style.display=g.dataset.t.split(' ').includes(t)?'flex':'none');
   stage.classList.toggle('hand',t==='hand');
-  $('prop').classList.toggle('pen',t==='brush'||t==='eraser');
-  $('qs').style.visibility=(t==='brush'||t==='eraser')?'visible':'hidden';
+  $('prop').classList.toggle('pen',isPaint(t));
+  $('qs').style.visibility=isPaint(t)?'visible':'hidden';
   ovlDirty();
 }
-document.querySelectorAll('.tool[data-tool]').forEach(b=>b.onclick=()=>{const again=b.dataset.tool===tool&&(tool==='brush'||tool==='eraser');setTool(b.dataset.tool);if(again)openPen();});
+document.querySelectorAll('.tool[data-tool]').forEach(b=>b.onclick=()=>{const again=b.dataset.tool===tool&&isPaint(tool);setTool(b.dataset.tool);if(again)openPen();});
 $('undoBtn').onclick=undo;$('redoBtn').onclick=redo;$('mbUndo').onclick=undo;$('mbRedo').onclick=redo;
 
 /* ============ ブラシエンジン ============ */
@@ -930,13 +961,100 @@ function getTip(col,hard){
   x.fillStyle=g;x.fillRect(0,0,S,S);tipKey=key;tipCv=c;return c;
 }
 function diaOf(p){return Math.max(1,P.size*(st&&st.pS?(0.2+0.8*p):1));}
+const SYM={m:0,n:6};          // 対称: 0なし 1左右 2上下 3左右+上下 4放射(n方向)
+function symPts(x,y,m,n,W,H){
+  if(!m)return [[x,y]];
+  if(m===1)return [[x,y],[W-x,y]];
+  if(m===2)return [[x,y],[x,H-y]];
+  if(m===3)return [[x,y],[W-x,y],[x,H-y],[W-x,H-y]];
+  n=clamp(n|0,2,12);const cx=W/2,cy=H/2,dx=x-cx,dy=y-cy,o=[];
+  for(let i=0;i<n;i++){const a=i*2*Math.PI/n,c=Math.cos(a),sn=Math.sin(a);o.push([cx+dx*c-dy*sn,cy+dx*sn+dy*c]);}
+  return o;
+}
+let grainTile=null;            // 粒状感の模様(全員で同じ模様になるよう、固定の乱数で作る)
+function getGrain(){
+  if(grainTile)return grainTile;
+  const N=128,c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d'),im=x.createImageData(N,N);let r=1234567;
+  for(let i=0;i<N*N;i++){r=(Math.imul(r,1103515245)+12345)>>>0;const v=(r>>>16)&255;im.data[i*4+3]=v<110?0:Math.min(255,((v-110)*255/145)|0);}
+  x.putImageData(im,0,0);grainTile=c;return c;
+}
+function grainMask(ctx,x,y,w,h,g){
+  ctx.save();ctx.globalCompositeOperation='destination-out';ctx.globalAlpha=clamp(g,0,100)/100;
+  ctx.fillStyle=ctx.createPattern(getGrain(),'repeat');ctx.fillRect(x,y,w,h);ctx.restore();
+}
+function strokeSrc(s,x,y,w,h){
+  if(!s.g)return strokeCv;
+  gcx.clearRect(0,0,DW,DH);gcx.drawImage(strokeCv,x,y,w,h,x,y,w,h);grainMask(gcx,x,y,w,h,s.g);return gcv;
+}
+/* --- 直接塗り(ぼかし・指先・混色ブラシ): レイヤーのピクセルを直接さわる --- */
+const dA=document.createElement('canvas'),dB=document.createElement('canvas');
+function dBackup(s,x,y,w,h){                 // 変えた範囲の「前の絵」を、広がるたびに足していく
+  const x0=clamp(x,0,DW),y0=clamp(y,0,DH),x1=clamp(x+w,0,DW),y1=clamp(y+h,0,DH);
+  if(x1<=x0||y1<=y0)return;
+  const L=s.layer.ctx;
+  if(!s.before){s.before=L.getImageData(x0,y0,x1-x0,y1-y0);s.bx=x0;s.by=y0;return;}
+  const ox=s.bx,oy=s.by,ow=s.before.width,oh=s.before.height;
+  const nx0=Math.min(ox,x0),ny0=Math.min(oy,y0),nx1=Math.max(ox+ow,x1),ny1=Math.max(oy+oh,y1);
+  if(nx0===ox&&ny0===oy&&nx1===ox+ow&&ny1===oy+oh)return;
+  const nb=L.getImageData(nx0,ny0,nx1-nx0,ny1-ny0),nw=nb.width;
+  for(let yy=0;yy<oh;yy++)nb.data.set(s.before.data.subarray(yy*ow*4,(yy+1)*ow*4),((yy+oy-ny0)*nw+(ox-nx0))*4);
+  s.before=nb;s.bx=nx0;s.by=ny0;
+}
+function dStamp(x,y,p){
+  const s=st,L=s.layer,c=L.ctx,dia=Math.max(2,Math.round(s.size*(s.pS?(0.2+0.8*p):1))),r=dia/2;
+  const sx=Math.round(x-r),sy=Math.round(y-r);
+  dBackup(s,sx,sy,dia,dia);
+  const str=clamp(s.flow*(s.pO?(0.15+0.85*p):1),0.02,1);
+  const m=r+2;if(x-m<s.bb.x0)s.bb.x0=x-m;if(y-m<s.bb.y0)s.bb.y0=y-m;if(x+m>s.bb.x1)s.bb.x1=x+m;if(y+m>s.bb.y1)s.bb.y1=y+m;
+  dA.width=dia;dA.height=dia;const a=dA.getContext('2d');a.clearRect(0,0,dia,dia);
+  a.drawImage(L.cv,sx,sy,dia,dia,0,0,dia,dia);                    // いま下にある絵
+  const tip=getTip(0,s.hard);
+  const paint=(src,alpha)=>{                                     // src を筆の形で切って、レイヤーに重ねる
+    dB.width=dia;dB.height=dia;const b=dB.getContext('2d');b.drawImage(src,0,0,dia,dia);
+    b.globalCompositeOperation='destination-in';b.drawImage(tip,0,0,dia,dia);
+    c.save();if(sel)c.clip(sel.path);c.globalAlpha=alpha;c.globalCompositeOperation=L.lock?'source-atop':'source-over';
+    c.drawImage(dB,sx,sy);c.restore();
+  };
+  if(s.kind==='blur'){
+    const k=Math.max(1,Math.round(dia/5)),sm=document.createElement('canvas');sm.width=k;sm.height=k;
+    const q=sm.getContext('2d');q.imageSmoothingQuality='high';q.drawImage(dA,0,0,k,k);
+    const big=document.createElement('canvas');big.width=dia;big.height=dia;const g=big.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(sm,0,0,dia,dia);
+    paint(big,str);
+  }else{
+    const CS=Math.max(2,Math.round(s.size));
+    if(!s.cc){                                                   // 筆に絵の具をのせる
+      s.cc=document.createElement('canvas');s.cc.width=s.cc.height=CS;const q=s.cc.getContext('2d');
+      if(s.kind==='mix'){q.fillStyle=s.colStr;q.fillRect(0,0,CS,CS);}
+      else{q.drawImage(dA,0,0,CS,CS);return;}                    // 指先: 最初の1回は拾うだけ
+    }
+    paint(s.cc,s.kind==='mix'?str:str);
+    const q=s.cc.getContext('2d'),keep=s.kind==='mix'?1-clamp(s.mix,0,1)*0.35:1-str*0.85;
+    q.globalAlpha=1-keep;q.drawImage(dA,0,0,CS,CS);q.globalAlpha=1;   // 下の絵の色が筆にうつる
+  }
+}
+function dBegin(x,y,p){
+  const kind=tool==='blur'?'blur':tool==='smudge'?'smudge':'mix';
+  const s={direct:true,kind,layer:AL,size:P.size,flow:P.flow/100,hard:P.hard,sp:P.sp,sm:P.sm,pS:P.pS,pO:P.pO,mix:(P.mix||0)/100,
+    col:color,colStr:hex6(color),last:{x,y,p},carry:0,sp_:{x,y,p},bb:{x0:x,y0:y,x1:x,y1:y},before:null,bx:0,by:0};
+  st=s;dStamp(x,y,p);s.carry=Math.max(0.6,s.size*(s.pS?(0.2+0.8*p):1)*s.sp);
+  if(kind==='mix')useColor();
+  requestCompose();return true;
+}
+function finishDirect(s){
+  st=null;
+  if(s.before)pushH(regionEntry(s.layer,s.bx,s.by,s.before));
+  lastEnd={x:s.last.x,y:s.last.y};composeNow();
+}
 function stamp(x,y,p){
+  if(st.direct)return dStamp(x,y,p);
   const s=st,dia=Math.max(1,s.size*(s.pS?(0.2+0.8*p):1)),r=dia/2;
   sctx.globalAlpha=clamp(s.flow*(s.pO?(0.15+0.85*p):1),0.01,1);
-  if(s.hard>=98){sctx.fillStyle=s.erase?'#000':s.colStr;sctx.beginPath();sctx.arc(x,y,r,0,Math.PI*2);sctx.fill();}
-  else sctx.drawImage(getTip(s.erase?0:s.col,s.hard),x-r,y-r,dia,dia);
   const m=r+2;
-  if(x-m<s.bb.x0)s.bb.x0=x-m;if(y-m<s.bb.y0)s.bb.y0=y-m;if(x+m>s.bb.x1)s.bb.x1=x+m;if(y+m>s.bb.y1)s.bb.y1=y+m;
+  for(const [px,py] of symPts(x,y,s.sym,s.symN,DW,DH)){
+    if(s.hard>=98){sctx.fillStyle=s.erase?'#000':s.colStr;sctx.beginPath();sctx.arc(px,py,r,0,Math.PI*2);sctx.fill();}
+    else sctx.drawImage(getTip(s.erase?0:s.col,s.hard),px-r,py-r,dia,dia);
+    if(px-m<s.bb.x0)s.bb.x0=px-m;if(py-m<s.bb.y0)s.bb.y0=py-m;if(px+m>s.bb.x1)s.bb.x1=px+m;if(py+m>s.bb.y1)s.bb.y1=py+m;
+  }
 }
 function strokeSeg(x1,y1,p1){
   const s=st,x0=s.last.x,y0=s.last.y,p0=s.last.p,dx=x1-x0,dy=y1-y0,d=Math.hypot(dx,dy);
@@ -953,7 +1071,8 @@ function beginStroke(x,y,p,erase){
   if((AL.lock||(AL.clip&&idxOf(AL)>0))&&performance.now()-lastWarn>4000){lastWarn=performance.now();
     msg(AL.lock?'アルファロック中: 透明な部分には描けません(αボタンで解除)':'クリッピング中: 下のレイヤーの絵の上にだけ表示されます(クリップボタンで解除)');}
   flushTransform();
-  const s={layer:AL,erase,size:P.size,flow:P.flow/100,op:P.op/100,hard:P.hard,sp:P.sp,sm:P.sm,pS:P.pS,pO:P.pO,
+  if(tool==='blur'||tool==='smudge'||(!erase&&(P.mix||0)>0))return dBegin(x,y,p);
+  const s={layer:AL,erase,size:P.size,flow:P.flow/100,op:P.op/100,hard:P.hard,sp:P.sp,sm:P.sm,st:P.st||0,rope:{x,y},pS:P.pS,pO:P.pO,g:P.g||0,sym:SYM.m,symN:SYM.n,
     col:color,colStr:hex6(color),last:{x,y,p},carry:0,sp_:{x,y,p},bb:{x0:x,y0:y,x1:x,y1:y}};
   st=s;s.pts=[[x,y,p]];if(MP)MP.strokeBegin(s);
   sctx.save();if(sel)sctx.clip(sel.path);
@@ -961,21 +1080,33 @@ function beginStroke(x,y,p,erase){
   if(!erase)useColor();
   requestCompose();return true;
 }
+function ropeStep(s,rx,ry){            // ひも安定化: 筆先は、ひもの長さ(R)より離れたときだけ引っぱられて動く
+  if(!s.st||!s.rope)return {x:rx,y:ry};
+  const R=s.st*0.9/V.z,r=s.rope,d=Math.hypot(rx-r.x,ry-r.y);
+  if(d>R){const f=(d-R)/d;r.x+=(rx-r.x)*f;r.y+=(ry-r.y)*f;}
+  return r;
+}
 function strokeMove(rx,ry,rp){
   const s=st,k=1-clamp(s.sm,0,100)/100*0.92;
+  const rr=ropeStep(s,rx,ry);s.rawP={x:rx,y:ry};rx=rr.x;ry=rr.y;
   s.sp_.x+=(rx-s.sp_.x)*k;s.sp_.y+=(ry-s.sp_.y)*k;s.sp_.p+=(rp-s.sp_.p)*k;
   strokeSeg(s.sp_.x,s.sp_.y,s.sp_.p);s.raw={x:rx,y:ry,p:rp};requestCompose();
 }
 function applyStroke(c,s){
-  if(s.erase&&s.layer.lock)return;
+  if(s.direct||(s.erase&&s.layer.lock))return;
   c.save();c.globalAlpha=s.op;
   c.globalCompositeOperation=s.erase?'destination-out':(s.layer.lock?'source-atop':'source-over');
-  c.drawImage(strokeCv,0,0);c.restore();
+  if(s.g){const b=s.bb,x=clamp(Math.floor(b.x0),0,DW),y=clamp(Math.floor(b.y0),0,DH),w=clamp(Math.ceil(b.x1),0,DW)-x,h=clamp(Math.ceil(b.y1),0,DH)-y;
+    if(w>0&&h>0)c.drawImage(strokeSrc(s,x,y,w,h),0,0);}
+  else c.drawImage(strokeCv,0,0);
+  c.restore();
 }
 function finishStroke(){
   const s=st;if(!s)return;
   if(s.raw){let n=0;const k=1-clamp(s.sm,0,100)/100*0.92;
+    if(s.rawP)s.raw={x:s.rawP.x,y:s.rawP.y,p:s.raw.p};
     while(Math.hypot(s.raw.x-s.sp_.x,s.raw.y-s.sp_.y)>0.5&&n++<80){s.sp_.x+=(s.raw.x-s.sp_.x)*k;s.sp_.y+=(s.raw.y-s.sp_.y)*k;s.sp_.p+=(s.raw.p-s.sp_.p)*k;strokeSeg(s.sp_.x,s.sp_.y,s.sp_.p);}}
+  if(s.direct){finishDirect(s);return;}
   st=null;sctx.restore();
   const x=clamp(Math.floor(s.bb.x0),0,DW),y=clamp(Math.floor(s.bb.y0),0,DH),
         w=clamp(Math.ceil(s.bb.x1),0,DW)-x,h=clamp(Math.ceil(s.bb.y1),0,DH)-y;
@@ -984,20 +1115,150 @@ function finishStroke(){
       const before=s.layer.ctx.getImageData(x,y,w,h);
       s.layer.ctx.save();s.layer.ctx.globalAlpha=s.op;
       s.layer.ctx.globalCompositeOperation=s.erase?'destination-out':(s.layer.lock?'source-atop':'source-over');
-      s.layer.ctx.drawImage(strokeCv,x,y,w,h,x,y,w,h);s.layer.ctx.restore();
+      s.layer.ctx.drawImage(strokeSrc(s,x,y,w,h),x,y,w,h,x,y,w,h);s.layer.ctx.restore();
       pushH(regionEntry(s.layer,x,y,before,true));
     }
     sctx.clearRect(x,y,w,h);
   }
+  lastEnd={x:s.last.x,y:s.last.y};
   if(MP&&s.pts)MP.strokeEnd(s);
   composeNow();
 }
 function cancelStroke(){
-  if(!st)return;st=null;sctx.restore();sctx.clearRect(0,0,DW,DH);if(MP)MP.strokeCancel();composeNow();
+  if(!st)return;
+  if(st.direct){const s=st;st=null;if(s.before)s.layer.ctx.putImageData(s.before,s.bx,s.by);composeNow();return;}
+  st=null;sctx.restore();sctx.clearRect(0,0,DW,DH);if(MP)MP.strokeCancel();composeNow();
+}
+
+/* ============ 図形ツール ============ */
+let shapeDrag=null,polyPts=null;
+function shapeGeom(kind,a,b,shift){
+  let x=b.x,y=b.y;
+  if(shift){const dx=b.x-a.x,dy=b.y-a.y;
+    if(kind==='line'){const ang=Math.round(Math.atan2(dy,dx)/(Math.PI/4))*(Math.PI/4),L=Math.hypot(dx,dy);x=a.x+Math.cos(ang)*L;y=a.y+Math.sin(ang)*L;}
+    else{const m=Math.max(Math.abs(dx),Math.abs(dy));x=a.x+Math.sign(dx||1)*m;y=a.y+Math.sign(dy||1)*m;}}
+  return {x,y};
+}
+function shapeDown(p,e){
+  const kind=$('shKind').value;
+  if(kind==='poly'){
+    if(!polyPts)polyPts=[];
+    if(polyPts.length>=3){const f=toScr(polyPts[0][0],polyPts[0][1]),c=toScr(p.x,p.y);if(Math.hypot(f.x-c.x,f.y-c.y)<10){shapeCommit();return;}}
+    polyPts.push([p.x,p.y]);ovlDirty();return;
+  }
+  shapeDrag={kind,p0:p,p1:p,id:e.pointerId,shift:e.shiftKey};activeId=e.pointerId;
+}
+function shapeUp(p,e){
+  const d=shapeDrag;shapeDrag=null;if(!d)return;
+  d.p1=p;d.shift=e.shiftKey;
+  if(Math.hypot(d.p1.x-d.p0.x,d.p1.y-d.p0.y)<1)return;
+  shapeCommit(d);
+}
+function shapeCancel(){shapeDrag=null;polyPts=null;ovlDirty();}
+function shapePath(c,d,pts){
+  c.beginPath();
+  if(pts){pts.forEach((q,i)=>i?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]));c.closePath();return;}
+  const e=shapeGeom(d.kind,d.p0,d.p1,d.shift);
+  if(d.kind==='line'){c.moveTo(d.p0.x,d.p0.y);c.lineTo(e.x,e.y);}
+  else if(d.kind==='rect')c.rect(Math.min(d.p0.x,e.x),Math.min(d.p0.y,e.y),Math.abs(e.x-d.p0.x),Math.abs(e.y-d.p0.y));
+  else c.ellipse((d.p0.x+e.x)/2,(d.p0.y+e.y)/2,Math.max(.5,Math.abs(e.x-d.p0.x)/2),Math.max(.5,Math.abs(e.y-d.p0.y)/2),0,0,Math.PI*2);
+}
+function shapeDraw(c,d,pts,mode,w,op,col,fcol){
+  c.save();c.globalAlpha=op;c.lineWidth=w;c.lineCap='round';c.lineJoin='round';
+  const closed=pts||d.kind!=='line';
+  shapePath(c,d,pts);
+  if(closed&&(mode==='fill'||mode==='both')){c.fillStyle=mode==='both'?fcol:col;c.fill();}
+  if(!closed||mode!=='fill'){c.strokeStyle=col;c.stroke();}
+  c.restore();
+}
+function shapeCommit(d){
+  flushTransform();
+  if(!AL.vis){msg('非表示のレイヤーです');shapeCancel();return;}
+  const pts=d?null:polyPts;if(!d&&(!pts||pts.length<2)){shapeCancel();return;}
+  const w=clamp(+$('shW').value||1,1,300),op=clamp(+$('shOp').value||100,1,100)/100,mode=$('shFill').value,pad=Math.ceil(w)+3;
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  const pp=pts||(()=>{const e=shapeGeom(d.kind,d.p0,d.p1,d.shift);return [[d.p0.x,d.p0.y],[e.x,e.y]];})();
+  for(const q of pp){x0=Math.min(x0,q[0]);y0=Math.min(y0,q[1]);x1=Math.max(x1,q[0]);y1=Math.max(y1,q[1]);}
+  let bx=clamp(Math.floor(x0)-pad,0,DW),by=clamp(Math.floor(y0)-pad,0,DH),bw=clamp(Math.ceil(x1)+pad,0,DW)-bx,bh=clamp(Math.ceil(y1)+pad,0,DH)-by;
+  if(bw<1||bh<1){shapeCancel();return;}
+  const before=AL.ctx.getImageData(bx,by,bw,bh),c=AL.ctx;
+  c.save();if(sel)c.clip(sel.path);if(AL.lock)c.globalCompositeOperation='source-atop';
+  shapeDraw(c,d,pts,mode,w,op,hex6(color),$('shCol').value);c.restore();
+  pushH(regionEntry(AL,bx,by,before));useColor();shapeDrag=null;polyPts=null;renderLayers();composeNow();ovlDirty();
+}
+function shapeOverlay(){
+  const w=clamp(+$('shW').value||1,1,300),op=clamp(+$('shOp').value||100,1,100)/100,mode=$('shFill').value;
+  octx.save();octx.setTransform((window.devicePixelRatio||1),0,0,(window.devicePixelRatio||1),0,0);
+  octx.translate(V.x,V.y);octx.scale(V.z,V.z);
+  if(shapeDrag)shapeDraw(octx,shapeDrag,null,mode,w,op,hex6(color),$('shCol').value);
+  if(polyPts&&polyPts.length){
+    const pts=cursorPos?[...polyPts,(q=>[q.x,q.y])(toDoc(cursorPos))]:polyPts;
+    octx.lineWidth=Math.max(1/V.z,w);octx.lineCap='round';octx.lineJoin='round';octx.globalAlpha=op;octx.strokeStyle=hex6(color);
+    octx.beginPath();pts.forEach((q,i)=>i?octx.lineTo(q[0],q[1]):octx.moveTo(q[0],q[1]));octx.stroke();
+  }
+  octx.restore();
 }
 
 /* ============ 選択範囲 ============ */
-function setSel(pts){
+function ptsMask(pts){
+  const c=document.createElement('canvas');c.width=DW;c.height=DH;const x=c.getContext('2d');x.fillStyle='#000';x.beginPath();
+  pts.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.closePath();x.fill();
+  const d=x.getImageData(0,0,DW,DH).data,m=new Uint8Array(DW*DH);for(let i=0;i<m.length;i++)m[i]=d[i*4+3]>127?1:0;return m;
+}
+function applyMask(n,mode){                 // n: 新しい範囲のマスク。mode: new/add/sub/int
+  const a=(mode==='new'||!sel)?null:selMask();
+  if(mode==='sub'&&!a)return;
+  const m=new Uint8Array(DW*DH);
+  for(let i=0;i<m.length;i++){const o=a?a[i]:0,v=n[i];m[i]=!a?v:mode==='add'?(o|v):mode==='sub'?(o&&!v?1:0):(o&v);}
+  maskToSel(m);
+}
+function maskToSel(m){
+  const W=DW,H=DH;let x0=W,y0=H,x1=-1,y1=-1;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(m[y*W+x]){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}
+  if(x1<0){sel=null;ovlDirty();return;}
+  const path=new Path2D(),edges=[];let open=new Map();
+  for(let y=y0;y<=y1+1;y++){
+    const now=new Map();
+    if(y<=y1)for(let x=x0;x<=x1;x++){if(!m[y*W+x])continue;let e=x;while(e<=x1&&m[y*W+e])e++;
+      const k=x+','+(e-x),o=open.get(k);now.set(k,o?o:{x,y,w:e-x});if(o)open.delete(k);x=e-1;}
+    for(const r of open.values())path.rect(r.x,r.y,r.w,y-r.y);open=now;
+  }
+  const g=(x,y)=>x>=0&&y>=0&&x<W&&y<H&&m[y*W+x];
+  for(let y=y0;y<=y1+1&&edges.length<30000;y++){
+    for(let x=x0;x<=x1+1;x++){
+      if(!!g(x,y)!==!!g(x,y-1)){let e=x;while(e<=x1&&!!g(e,y)!==!!g(e,y-1))e++;edges.push([x,y,e,y]);x=e-1;}
+    }
+  }
+  for(let x=x0;x<=x1+1&&edges.length<30000;x++){
+    for(let y=y0;y<=y1;y++){
+      if(!!g(x,y)!==!!g(x-1,y)){let e=y;while(e<=y1&&!!g(x,e)!==!!g(x-1,e))e++;edges.push([x,y,x,e]);y=e-1;}
+    }
+  }
+  sel={pts:null,edges,path,bbox:{x:x0,y:y0,w:x1-x0+1,h:y1-y0+1}};ovlDirty();
+}
+function selInvert(){
+  flushTransform();if(!sel){msg('選択範囲がありません');return;}
+  const a=selMask(),m=new Uint8Array(a.length);for(let i=0;i<m.length;i++)m[i]=a[i]?0:1;maskToSel(m);
+}
+function wandAt(px,py,mode){
+  flushTransform();const x=Math.floor(px),y=Math.floor(py);if(x<0||y<0||x>=DW||y>=DH)return;
+  const W=DW,H=DH;let ref;
+  if($('wAll').checked){composeNow();ref=vctx.getImageData(0,0,W,H);}else ref=AL.ctx.getImageData(0,0,W,H);
+  const d=ref.data,tol=+$('wTol').value||0,i0=(y*W+x)*4,r0=d[i0],g0=d[i0+1],b0=d[i0+2],a0=d[i0+3];
+  const ok=i=>{const j=i*4;return Math.abs(d[j]-r0)<=tol&&Math.abs(d[j+1]-g0)<=tol&&Math.abs(d[j+2]-b0)<=tol&&Math.abs(d[j+3]-a0)<=tol;};
+  const m=new Uint8Array(W*H);
+  if(!$('wContig').checked){for(let i=0;i<m.length;i++)if(ok(i))m[i]=1;}
+  else{const stack=[y*W+x];m[y*W+x]=1;
+    while(stack.length){const p=stack.pop(),cx=p%W,cy=(p-cx)/W;
+      if(cx>0&&!m[p-1]&&ok(p-1)){m[p-1]=1;stack.push(p-1);}
+      if(cx<W-1&&!m[p+1]&&ok(p+1)){m[p+1]=1;stack.push(p+1);}
+      if(cy>0&&!m[p-W]&&ok(p-W)){m[p-W]=1;stack.push(p-W);}
+      if(cy<H-1&&!m[p+W]&&ok(p+W)){m[p+W]=1;stack.push(p+W);}}}
+  applyMask(m,mode);
+}
+const curSelMode=e=>e.altKey?'sub':e.shiftKey?'add':document.querySelector('input[name=selMode]:checked').value;
+function setSel(pts,mode){
+  if(mode&&mode!=='new'&&pts&&pts.length>=3){applyMask(ptsMask(pts),mode);return;}
   if(!pts||pts.length<3){sel=null;ovlDirty();return;}
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
   for(const p of pts){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}
@@ -1192,22 +1453,24 @@ stage.addEventListener('pointerdown',e=>{
     ptrs.set(e.pointerId,s);
     if(ptrs.size>=2){cancelStroke();lpCancel();pickDrag=null;selDrag=null;tfDrag=null;activeId=null;pan=null;stage.classList.remove('panning');startGesture();if(ptrs.size>=3){gesture.moved=true;tri=performance.now();}return;}
   }
-  const fingerPan=e.pointerType==='touch'&&!$('fingerDraw').checked&&(tool==='brush'||tool==='eraser');
+  const fingerPan=e.pointerType==='touch'&&!$('fingerDraw').checked&&isPaint(tool);
   if(e.button===1||spaceDown||tool==='hand'||fingerPan){pan={sx:s.x,sy:s.y,vx:V.x,vy:V.y,id:e.pointerId,type:e.pointerType};stage.classList.add('panning');return;}
   if(e.button===2)return;
   if(activeId!==null)return;
   const p=toDoc(s);
-  if(e.altKey&&(tool==='brush'||tool==='eraser'||tool==='fill')){pickAt(p);return;}
-  if(tool==='brush'||tool==='eraser'){
+  if(e.altKey&&(tool==='brush'||tool==='eraser'||tool==='fill'||tool==='shape')){pickAt(p);return;}
+  if(isPaint(tool)){
     const pr=e.pointerType==='pen'?(e.pressure||0.5):1;
+    if(e.shiftKey&&lastEnd&&e.pointerType==='mouse'){const a=lastEnd;if(beginStroke(a.x,a.y,pr,tool==='eraser')){strokeSeg(p.x,p.y,pr);finishStroke();}return;}
     if(beginStroke(p.x,p.y,pr,tool==='eraser')){activeId=e.pointerId;lpCancel();if(e.pointerType!=='mouse')lp={id:e.pointerId,sx:s.x,sy:s.y,timer:setTimeout(lpFire,450)};}
   }else if(tool==='fill'){doFill(p.x,p.y);}
   else if(tool==='pick'){pickAt(p);}
   else if(tool==='select'){
     flushTransform();
     const shape=document.querySelector('input[name=selShape]:checked').value;
-    selDrag={shape,p0:p,pts:[[p.x,p.y]],id:e.pointerId};activeId=e.pointerId;
-  }else if(tool==='move'&&tf){
+    selDrag={shape,p0:p,pts:[[p.x,p.y]],id:e.pointerId,mode:curSelMode(e)};activeId=e.pointerId;
+  }else if(tool==='wand'){wandAt(p.x,p.y,curSelMode(e));
+  }else if(tool==='shape'){shapeDown(p,e);}else if(tool==='move'&&tf){
     const h=tfHit(s.x,s.y);
     if(h){tfStart(h,p,e.shiftKey);activeId=e.pointerId;}
   }
@@ -1239,6 +1502,7 @@ stage.addEventListener('pointermove',e=>{
       if(selDrag.shape==='lasso')selDrag.pts.push([p.x,p.y]);
       const sh=selDrag.shape;
       selPrev={pts:sh==='rect'?rectPts(selDrag.p0,p):sh==='ellipse'?ellipsePts(selDrag.p0,p):selDrag.pts};
+    }else if(shapeDrag&&shapeDrag.id===e.pointerId){shapeDrag.p1=p;shapeDrag.shift=e.shiftKey;
     }else if(tfDrag){tfUpdate(p,e.shiftKey||$('tfKeep').checked);}
   }else if(tool==='move'&&tf&&!pan){
     const h=tfHit(s.x,s.y);
@@ -1258,9 +1522,11 @@ function endPtr(e){
     if(st)finishStroke();
     if(selDrag){
       const sd=selDrag;selDrag=null;const p=toDoc(scr(e));selPrev=null;
-      if(sd.shape==='lasso')setSel(sd.pts.length>2?sd.pts:null);
-      else if(Math.abs(p.x-sd.p0.x)<2&&Math.abs(p.y-sd.p0.y)<2)setSel(null);
-      else setSel(sd.shape==='rect'?rectPts(sd.p0,p):ellipsePts(sd.p0,p));
+      if(sd.shape==='lasso')setSel(sd.pts.length>2?sd.pts:(sd.mode==='new'?null:sel&&null),sd.mode);
+      else if(Math.abs(p.x-sd.p0.x)<2&&Math.abs(p.y-sd.p0.y)<2){if(sd.mode==='new')setSel(null);}
+      else setSel(sd.shape==='rect'?rectPts(sd.p0,p):ellipsePts(sd.p0,p),sd.mode);
+    }
+    if(shapeDrag&&shapeDrag.id===e.pointerId){shapeUp(toDoc(scr(e)),e);
     }
     if(tfDrag){tfDrag=null;}
   }
@@ -1286,9 +1552,15 @@ function drawAnts(pts,t){
   polyPath(pts);octx.lineWidth=1.5;octx.setLineDash([]);octx.strokeStyle='#fff';octx.stroke();
   octx.setLineDash([5,5]);octx.lineDashOffset=-(t/60)%10;octx.strokeStyle='#000';octx.stroke();octx.setLineDash([]);
 }
+function drawAntsSel(t){
+  if(sel.pts)return drawAnts(sel.pts,t);
+  octx.beginPath();for(const e of sel.edges){const a=toScr(e[0],e[1]),b=toScr(e[2],e[3]);octx.moveTo(a.x,a.y);octx.lineTo(b.x,b.y);}
+  octx.lineWidth=1.5;octx.setLineDash([]);octx.strokeStyle='#fff';octx.stroke();
+  octx.setLineDash([5,5]);octx.lineDashOffset=-(t/60)%10;octx.strokeStyle='#000';octx.stroke();octx.setLineDash([]);
+}
 function drawOvl(t){
   octx.clearRect(0,0,stage.clientWidth,stage.clientHeight);
-  if(sel)drawAnts(sel.pts,t);
+  if(sel)drawAntsSel(t);
   if(selPrev)drawAnts(selPrev.pts,t);
   if(tf){
     const cs=tfCorners().map(p=>toScr(p[0],p[1]));
@@ -1302,6 +1574,7 @@ function drawOvl(t){
     const hs=COARSE?9:5;for(const p of cs){octx.beginPath();octx.rect(p.x-hs,p.y-hs,hs*2,hs*2);octx.fill();octx.stroke();}
     octx.beginPath();octx.arc(rh.x,rh.y,COARSE?11:6,0,Math.PI*2);octx.fill();octx.stroke();
   }
+  if(shapeDrag||polyPts)shapeOverlay();
   if(qsDrag){                       // スライダー操作中: 中央にブラシの大きさプレビュー
     const w=stage.clientWidth,h=stage.clientHeight,r=Math.min(Math.max(2,P.size*V.z/2),Math.min(w,h)/2-4);
     octx.beginPath();octx.arc(w/2,h/2,r,0,Math.PI*2);
@@ -1314,8 +1587,16 @@ function drawOvl(t){
     octx.lineWidth=4;octx.strokeStyle='#fff';octx.stroke();octx.lineWidth=1;octx.strokeStyle='#000';octx.stroke();
     octx.beginPath();octx.arc(cursorPos.x,cursorPos.y,5,0,Math.PI*2);octx.lineWidth=2;octx.strokeStyle='#fff';octx.stroke();
   }
+  if(SYM.m&&(tool==='brush'||tool==='eraser')){            // 対称の軸
+    const c=toScr(DW/2,DH/2),a=toScr(0,0),b=toScr(DW,DH);
+    octx.save();octx.setLineDash([6,5]);octx.lineWidth=1;octx.strokeStyle='rgba(90,160,255,.8)';octx.beginPath();
+    if(SYM.m===1||SYM.m===3){octx.moveTo(c.x,a.y);octx.lineTo(c.x,b.y);}
+    if(SYM.m===2||SYM.m===3){octx.moveTo(a.x,c.y);octx.lineTo(b.x,c.y);}
+    if(SYM.m===4){const R=Math.hypot(b.x-a.x,b.y-a.y)/2;for(let i=0;i<SYM.n;i++){const t=i*2*Math.PI/SYM.n;octx.moveTo(c.x,c.y);octx.lineTo(c.x+Math.cos(t)*R,c.y+Math.sin(t)*R);}}
+    octx.stroke();octx.restore();
+  }
   if(MP)MP.drawCursors(octx,toScr);
-  if(cursorPos&&(tool==='brush'||tool==='eraser')&&!pan&&!tf&&pickDrag===null&&!qsDrag){
+  if(cursorPos&&isPaint(tool)&&!pan&&!tf&&pickDrag===null&&!qsDrag){
     const r=Math.max(1.5,P.size*V.z/2);
     octx.beginPath();octx.arc(cursorPos.x,cursorPos.y,r,0,Math.PI*2);octx.lineWidth=2.5;octx.strokeStyle='rgba(0,0,0,.6)';octx.stroke();
     octx.lineWidth=1;octx.strokeStyle='rgba(255,255,255,.95)';octx.stroke();
@@ -1375,7 +1656,7 @@ async function flushSave(){
 }
 function flushNothing(){}
 function saveSettings(){
-  try{localStorage.setItem('paint-studio-settings',JSON.stringify({pal:palette,rec:recent,color,presets:PRESETS.map(p=>({n:p.n,size:p.size,op:p.op,flow:p.flow,hard:p.hard,sm:p.sm,pS:p.pS,pO:p.pO}))}));}catch(e){}
+  try{localStorage.setItem('paint-studio-settings',JSON.stringify({pal:palette,rec:recent,color,presets:PRESETS.map(p=>({n:p.n,size:p.size,op:p.op,flow:p.flow,hard:p.hard,sm:p.sm,st:p.st,g:p.g,mix:p.mix,pS:p.pS,pO:p.pO}))}));}catch(e){}
 }
 function loadSettings(){
   try{
@@ -1385,7 +1666,7 @@ function loadSettings(){
   }catch(e){}
 }
 function setDocSize(w,h){
-  DW=w;DH=h;view.width=w;view.height=h;strokeCv.width=w;strokeCv.height=h;scratch.width=w;scratch.height=h;grp.width=w;grp.height=h;tmpc.width=w;tmpc.height=h;
+  DW=w;DH=h;view.width=w;view.height=h;strokeCv.width=w;strokeCv.height=h;scratch.width=w;scratch.height=h;gcv.width=w;gcv.height=h;grp.width=w;grp.height=h;tmpc.width=w;tmpc.height=h;
   board.style.width=w+'px';board.style.height=h+'px';
 }
 function resetDoc(w,h){
@@ -1684,8 +1965,11 @@ $('roomBtn').onclick=()=>{if(MP)MP.openPanel();};
 /* ============ メニュー ============ */
 const HELP=`ショートカット
 B ブラシ / E 消しゴム / G 塗りつぶし / I スポイト
-M 選択範囲 / V または Ctrl+T 移動・変形 / H 手のひら
+M 選択範囲 / W 自動選択 / U 図形 / R ぼかし / F 指先
+V または Ctrl+T 移動・変形 / H 手のひら
+選択: Shift+ドラッグで追加 / Alt+ドラッグで削除 / Shift+Alt で共通部分
 [ ] ブラシサイズ −/＋
+Shift+クリック 直前の線の終点から直線 / 対称は上のバーで設定
 Space+ドラッグ 画面移動 / ホイール 拡大縮小 / Shift+ホイール 横移動
 Alt+クリック 色を拾う(ブラシ・消しゴム・塗りつぶし中)
 Ctrl+Z 元に戻す / Ctrl+Y(Ctrl+Shift+Z) やり直し
@@ -1736,18 +2020,20 @@ $('mainColor').onclick=e=>{e.stopPropagation();openDock('pColor');};
 $('penColor').onclick=e=>{e.stopPropagation();openDock('pColor');};
 function openPen(){$('dock').classList.remove('show');if(!$('penDlg').open)$('penDlg').showModal();}
 $('penSet').onclick=openPen;
-$('toolName').onclick=()=>{if(tool==='brush'||tool==='eraser')openPen();};
+$('toolName').onclick=()=>{if(isPaint(tool))openPen();};
 $('penClose').onclick=()=>$('penDlg').close();
 $('penReset').onclick=()=>{const i=PRESETS.indexOf(P);if(i>=0){Object.assign(P,PRESETS0[i]);syncBrushUI();saveSettings();msg('初期値に戻しました');}};
 $('penDlg').addEventListener('click',e=>{if(e.target===$('penDlg'))$('penDlg').close();});
 ['bSize','bOp'].forEach(id=>{const r=$(id);        // 横スライダー操作中は画面中央にブラシプレビュー
   r.addEventListener('pointerdown',()=>{qsDrag=true;ovlDirty();});
   ['pointerup','pointercancel','change','blur'].forEach(t=>r.addEventListener(t,()=>{qsDrag=false;ovlDirty();}));});
-$('sAll').onclick=selectAll;$('sNone').onclick=deselect;$('sDel').onclick=clearSel;$('sFill').onclick=fillSel;
+$('sAll').onclick=selectAll;$('sInv').onclick=selInvert;$('sNone').onclick=deselect;$('sDel').onclick=clearSel;$('sFill').onclick=fillSel;
 $('sCopy').onclick=copySel;$('sPaste').onclick=pasteInternal;$('sMove').onclick=()=>setTool('move');
 $('tfOk').onclick=commitTransform;$('tfCancel').onclick=cancelTransform;
 $('lRename').onclick=()=>{if(AL)renameLayer(AL);};
 
+$('symMode').onchange=()=>{SYM.m=+$('symMode').value;$('symN').style.display=SYM.m===4?'':'none';ovlDirty();msg(SYM.m?'対称ON: キャンバスの中心が基準です':'対称OFF');};
+$('symN').oninput=()=>{SYM.n=clamp(Math.round(+$('symN').value)||6,2,12);ovlDirty();};
 /* ============ キーボード ============ */
 addEventListener('keydown',e=>{
   if(inHome)return;
@@ -1767,11 +2053,12 @@ addEventListener('keydown',e=>{
   if(mod)return;
   if(e.altKey&&e.key==='Backspace'){e.preventDefault();fillSel();return;}
   if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();clearSel();return;}
+  if(e.key==='Enter'&&polyPts){e.preventDefault();shapeCommit();return;}
   if(e.key==='Enter'&&tf){e.preventDefault();commitTransform();return;}
-  if(e.key==='Escape'){if(tf)cancelTransform();else deselect();return;}
+  if(e.key==='Escape'){if(polyPts||shapeDrag)shapeCancel();else if(tf)cancelTransform();else deselect();return;}
   if(e.key==='['){setBrushSize(P.size>20?P.size-5:P.size-1);return;}
   if(e.key===']'){setBrushSize(P.size>=20?P.size+5:P.size+1);return;}
-  const m={b:'brush',e:'eraser',g:'fill',i:'pick',m:'select',v:'move',h:'hand'}[k];
+  const m={b:'brush',e:'eraser',g:'fill',i:'pick',m:'select',w:'wand',u:'shape',r:'blur',f:'smudge',v:'move',h:'hand'}[k];
   if(m)setTool(m);
 });
 addEventListener('keyup',e=>{if(e.key===' '){spaceDown=false;if(tool!=='hand')stage.classList.remove('hand');}});
